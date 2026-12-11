@@ -4,6 +4,8 @@ from fastapi import FastAPI
 
 from app.api.routes import api_router
 from app.core.config import Settings, get_settings
+from app.core.exceptions import register_exception_handlers
+from app.core.middleware import RequestContextMiddleware
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -21,6 +23,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if docs_enabled else None,
     )
 
+    application.add_middleware(RequestContextMiddleware)
+    register_exception_handlers(application)
     application.include_router(api_router, prefix=app_settings.api_prefix)
     if settings is not None:
         application.dependency_overrides[get_settings] = lambda: app_settings

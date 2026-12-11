@@ -1,6 +1,6 @@
 # ET-SmartGlass Backend
 
-FastAPI backend service for **ET-SmartGlass** (AASTU — IETP Group 60). This Phase 1 foundation establishes the modular FastAPI application structure, environment-based Pydantic configuration, health check endpoint, automatic OpenAPI documentation, and automated tests.
+FastAPI backend service for **ET-SmartGlass** (AASTU — IETP Group 60). This backend establishes the modular FastAPI application structure, environment-based Pydantic configuration, health check endpoint, standardized error handling, streaming image upload validation, provider-independent AI service abstraction, and automated tests.
 
 ---
 
@@ -76,6 +76,12 @@ Available configuration variables:
 | `ENVIRONMENT` | `development` | Runtime environment (`development`, `staging`, `production`) |
 | `API_PREFIX` | `/api/v1` | URL prefix for versioned API routes |
 | `DEBUG` | `true` | Enables debug mode and interactive API docs |
+| `MAX_IMAGE_SIZE_BYTES` | `5242880` | Maximum uploaded image size in bytes (5 MB default) |
+| `IMAGE_READ_CHUNK_SIZE_BYTES` | `65536` | Chunk size in bytes for streaming upload size checks |
+| `ALLOWED_IMAGE_TYPES` | `["image/jpeg","image/png","image/webp"]` | Allowed uploaded image MIME types |
+| `MAX_QUESTION_LENGTH` | `500` | Maximum trimmed character length for `/ai/ask` questions |
+| `AI_PROVIDER_ENABLED` | `false` | Enables external Vision AI provider when integrated (Phase 2.3) |
+| `AI_REQUEST_TIMEOUT_SECONDS` | `30.0` | Timeout in seconds for Vision AI requests |
 
 > **Security Note:** Never commit `.env` files or real API keys to version control.
 
@@ -113,6 +119,8 @@ Tests run locally using FastAPI's `TestClient` and do not require an external AI
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/v1/health` | Verifies the FastAPI application is running and returns service metadata |
+| `POST` | `/api/v1/ai/describe` | Accepts multipart image upload and returns scene description (`503` until AI provider is integrated) |
+| `POST` | `/api/v1/ai/ask` | Accepts multipart image and question, returning image-grounded answer (`503` until AI provider is integrated) |
 | `GET` | `/docs` | Swagger UI (enabled in development/debug mode) |
 | `GET` | `/redoc` | ReDoc documentation (enabled in development/debug mode) |
 | `GET` | `/openapi.json` | OpenAPI JSON schema (enabled in development/debug mode) |
