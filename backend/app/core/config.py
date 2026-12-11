@@ -2,8 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -30,9 +31,15 @@ class Settings(BaseSettings):
     )
     max_question_length: int = Field(default=500, gt=0)
 
-    # AI provider abstraction settings (no external provider enabled in Phase 2.2)
+    # Vision AI provider configuration (Google Gemini Developer API)
     ai_provider_enabled: bool = False
     ai_request_timeout_seconds: float = Field(default=30.0, gt=0)
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_api_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    gemini_thinking_level: Literal["low", "medium", "high"] | None = "low"
+    gemini_max_output_tokens: int = Field(default=1024, gt=0)
+    gemini_temperature: float = Field(default=0.3, ge=0.0, le=2.0)
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
@@ -45,6 +52,13 @@ class Settings(BaseSettings):
     def docs_enabled(self) -> bool:
         """Enable interactive API docs in development or when debug mode is active."""
         return self.debug or self.environment.lower() == "development"
+
+    @property
+    def has_gemini_credentials(self) -> bool:
+        """Return True when a non-empty Gemini API key is configured."""
+        if self.gemini_api_key is None:
+            return False
+        return bool(self.gemini_api_key.get_secret_value().strip())
 
 
 @lru_cache

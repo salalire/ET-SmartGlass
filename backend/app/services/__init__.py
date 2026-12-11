@@ -8,8 +8,10 @@ from app.services.ai_service import (
     get_ai_service,
 )
 from app.services.image_validation import ImageValidator, ValidatedImage
+from app.services.providers import GeminiVisionAIProvider
 
 __all__ = [
+    "GeminiVisionAIProvider",
     "ImageValidator",
     "UnconfiguredVisionAIProvider",
     "ValidatedImage",

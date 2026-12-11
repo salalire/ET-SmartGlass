@@ -80,10 +80,16 @@ Available configuration variables:
 | `IMAGE_READ_CHUNK_SIZE_BYTES` | `65536` | Chunk size in bytes for streaming upload size checks |
 | `ALLOWED_IMAGE_TYPES` | `["image/jpeg","image/png","image/webp"]` | Allowed uploaded image MIME types |
 | `MAX_QUESTION_LENGTH` | `500` | Maximum trimmed character length for `/ai/ask` questions |
-| `AI_PROVIDER_ENABLED` | `false` | Enables external Vision AI provider when integrated (Phase 2.3) |
+| `AI_PROVIDER_ENABLED` | `false` | Enables Google Gemini Vision AI integration (`true` when `GEMINI_API_KEY` is set) |
 | `AI_REQUEST_TIMEOUT_SECONDS` | `30.0` | Timeout in seconds for Vision AI requests |
+| `GEMINI_API_KEY` | *(empty)* | Google AI Studio API key (`SecretStr`, sent via `x-goog-api-key` header) |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini Developer API model identifier |
+| `GEMINI_API_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta` | Gemini Developer API base URL |
+| `GEMINI_THINKING_LEVEL` | `low` | Thinking level (`low`, `medium`, `high`, or unset) |
+| `GEMINI_MAX_OUTPUT_TOKENS` | `1024` | Max combined output tokens for Gemini responses |
+| `GEMINI_TEMPERATURE` | `0.3` | Sampling temperature (`0.0`–`2.0`) |
 
-> **Security Note:** Never commit `.env` files or real API keys to version control.
+> **Security & Privacy Note:** Never commit `.env` files or real API keys to version control. Under Google AI Studio's **Free Tier**, prompts and uploaded images may be used by Google to improve its products; do not upload identifiable or sensitive real-user images during initial testing.
 
 ---
 
@@ -119,8 +125,8 @@ Tests run locally using FastAPI's `TestClient` and do not require an external AI
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/v1/health` | Verifies the FastAPI application is running and returns service metadata |
-| `POST` | `/api/v1/ai/describe` | Accepts multipart image upload and returns scene description (`503` until AI provider is integrated) |
-| `POST` | `/api/v1/ai/ask` | Accepts multipart image and question, returning image-grounded answer (`503` until AI provider is integrated) |
+| `POST` | `/api/v1/ai/describe` | Accepts multipart image upload and returns a Gemini scene description (`503` if unconfigured) |
+| `POST` | `/api/v1/ai/ask` | Accepts multipart image and question, returning a Gemini answer (`503` if unconfigured) |
 | `GET` | `/docs` | Swagger UI (enabled in development/debug mode) |
 | `GET` | `/redoc` | ReDoc documentation (enabled in development/debug mode) |
 | `GET` | `/openapi.json` | OpenAPI JSON schema (enabled in development/debug mode) |

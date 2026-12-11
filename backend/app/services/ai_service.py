@@ -5,7 +5,8 @@ import logging
 import time
 from abc import ABC, abstractmethod
 
-from fastapi import Depends
+import httpx
+from fastapi import Depends, Request
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import (
@@ -44,7 +45,7 @@ class VisionAIProvider(ABC):
 
 
 class UnconfiguredVisionAIProvider(VisionAIProvider):
-    """Default provider used until an external Vision AI provider is integrated."""
+    """Default provider used until an external Vision AI provider is configured."""
 
     async def describe_scene(
         self,
@@ -145,10 +146,36 @@ class VisionAIService:
         return cleaned
 
 
-def get_ai_provider(settings: Settings = Depends(get_settings)) -> VisionAIProvider:
+def get_ai_provider(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> VisionAIProvider:
     """Resolve the active VisionAIProvider based on backend settings."""
-    # Phase 2.2: No external Vision AI provider is integrated yet.
-    return UnconfiguredVisionAIProvider()
+    if not settings.ai_provider_enabled:
+        return UnconfiguredVisionAIProvider()
+
+    if not settings.has_gemini_credentials or settings.gemini_api_key is None:
+        logger.warning(
+            "AI provider is enabled but GEMINI_API_KEY is missing or empty."
+        )
+        return UnconfiguredVisionAIProvider()
+
+    http_client = getattr(request.app.state, "http_client", None)
+    if not isinstance(http_client, httpx.AsyncClient):
+        logger.error("Shared HTTPX client is not initialized on app.state.")
+        return UnconfiguredVisionAIProvider()
+
+    from app.services.providers.gemini_provider import GeminiVisionAIProvider
+
+    return GeminiVisionAIProvider(
+        http_client=http_client,
+        api_key=settings.gemini_api_key,
+        model=settings.gemini_model,
+        base_url=settings.gemini_api_base_url,
+        thinking_level=settings.gemini_thinking_level,
+        max_output_tokens=settings.gemini_max_output_tokens,
+        temperature=settings.gemini_temperature,
+    )
 
 
 def get_ai_service(
