@@ -33,7 +33,7 @@ class Settings(BaseSettings):
 
     # Vision AI provider configuration (Google Gemini Developer API)
     ai_provider_enabled: bool = False
-    ai_request_timeout_seconds: float = Field(default=30.0, gt=0)
+    ai_request_timeout_seconds: float = Field(default=90.0, gt=0)
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.8-flash"
     gemini_api_base_url: str = "https://generativelanguage.googleapis.com/v1beta"

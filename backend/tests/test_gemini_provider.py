@@ -338,3 +338,25 @@ def test_missing_gemini_key_when_enabled_fails_safely() -> None:
 
     assert res.status_code == 503
     assert res.json()["error"]["code"] == "AI_PROVIDER_UNAVAILABLE"
+
+
+def test_default_ai_request_timeout_and_http_client_timeout_propagation() -> None:
+    """Default timeout should be 90s and shared HTTPX client should match Settings."""
+    default_settings = Settings(_env_file=None)
+    assert default_settings.ai_request_timeout_seconds == 90.0
+
+    default_app = create_app(default_settings)
+    with TestClient(default_app):
+        default_timeout = default_app.state.http_client.timeout
+        assert default_timeout.connect == 10.0
+        assert default_timeout.read == 90.0
+        assert default_timeout.write == 90.0
+        assert default_timeout.pool == 10.0
+
+    short_app = create_app(Settings(_env_file=None, ai_request_timeout_seconds=5.0))
+    with TestClient(short_app):
+        short_timeout = short_app.state.http_client.timeout
+        assert short_timeout.connect == 5.0
+        assert short_timeout.read == 5.0
+        assert short_timeout.write == 5.0
+        assert short_timeout.pool == 5.0

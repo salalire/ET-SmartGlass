@@ -81,7 +81,7 @@ Available configuration variables:
 | `ALLOWED_IMAGE_TYPES` | `["image/jpeg","image/png","image/webp"]` | Allowed uploaded image MIME types |
 | `MAX_QUESTION_LENGTH` | `500` | Maximum trimmed character length for `/ai/ask` questions |
 | `AI_PROVIDER_ENABLED` | `false` | Enables Google Gemini Vision AI integration (`true` when `GEMINI_API_KEY` is set) |
-| `AI_REQUEST_TIMEOUT_SECONDS` | `30.0` | Timeout in seconds for Vision AI requests |
+| `AI_REQUEST_TIMEOUT_SECONDS` | `90.0` | Timeout in seconds for Vision AI requests |
 | `GEMINI_API_KEY` | *(empty)* | Google AI Studio API key (`SecretStr`, sent via `x-goog-api-key` header) |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini Developer API model identifier |
 | `GEMINI_API_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta` | Gemini Developer API base URL |
