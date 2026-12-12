@@ -191,6 +191,7 @@ en
 - `400 Bad Request` — `MISSING_IMAGE`, `INVALID_IMAGE_DATA`, or `INVALID_REQUEST` (e.g., invalid `detail_level`).
 - `413 Content Too Large` — `IMAGE_TOO_LARGE`.
 - `415 Unsupported Media Type` — `UNSUPPORTED_IMAGE_FORMAT`.
+- `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED` (includes `Retry-After` header).
 - `500 Internal Server Error` — `INTERNAL_SERVER_ERROR`.
 - `503 Service Unavailable` — `AI_PROVIDER_UNAVAILABLE`.
 - `504 Gateway Timeout` — `REQUEST_TIMEOUT`.
@@ -257,6 +258,7 @@ en
 - `400 Bad Request` — `MISSING_IMAGE`, `EMPTY_QUESTION`, `INVALID_QUESTION`, `INVALID_IMAGE_DATA`, or `INVALID_REQUEST`.
 - `413 Content Too Large` — `IMAGE_TOO_LARGE`.
 - `415 Unsupported Media Type` — `UNSUPPORTED_IMAGE_FORMAT`.
+- `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED` (includes `Retry-After` header).
 - `500 Internal Server Error` — `INTERNAL_SERVER_ERROR`.
 - `503 Service Unavailable` — `AI_PROVIDER_UNAVAILABLE`.
 - `504 Gateway Timeout` — `REQUEST_TIMEOUT`.
@@ -339,6 +341,7 @@ en
 - `400 Bad Request` — `MISSING_IMAGE`, `INVALID_IMAGE_DATA`, or `INVALID_REQUEST`.
 - `413 Content Too Large` — `IMAGE_TOO_LARGE`.
 - `415 Unsupported Media Type` — `UNSUPPORTED_IMAGE_FORMAT`.
+- `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED` (includes `Retry-After` header).
 - `500 Internal Server Error` — `INTERNAL_SERVER_ERROR`.
 - `503 Service Unavailable` — `AI_PROVIDER_UNAVAILABLE`.
 - `504 Gateway Timeout` — `REQUEST_TIMEOUT`.

@@ -1,15 +1,17 @@
-"""Request correlation ID context and middleware."""
+"""Request correlation ID context and ASGI body-size guard middleware."""
 
 import logging
 import re
 import time
 import uuid
+from collections import deque
 from contextvars import ContextVar
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.schemas.error import ErrorDetail, ErrorResponse
 
@@ -45,6 +47,140 @@ def get_request_id(request: Request | None = None) -> str:
     if ctx_id:
         return ctx_id
     return generate_request_id()
+
+
+class RequestBodySizeLimitMiddleware:
+    """Pure ASGI guard rejecting oversized AI uploads before multipart parsing."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        max_image_size_bytes: int,
+        multipart_overhead_bytes: int,
+        protected_path_prefix: str,
+    ) -> None:
+        self.app = app
+        self._max_image_size_bytes = max_image_size_bytes
+        self._max_body_bytes = max_image_size_bytes + multipart_overhead_bytes
+        prefix = protected_path_prefix.rstrip("/")
+        self._ai_prefix = f"{prefix}/ai/"
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        method = str(scope.get("method", "")).upper()
+        path = str(scope.get("path", ""))
+        if method != "POST" or not path.startswith(self._ai_prefix):
+            await self.app(scope, receive, send)
+            return
+
+        content_length = self._parse_content_length(scope)
+        if content_length == -1:
+            await self._send_error(
+                scope,
+                receive,
+                send,
+                status_code=400,
+                code="INVALID_REQUEST",
+                message="Invalid Content-Length header.",
+                details={"header": "Content-Length"},
+            )
+            return
+
+        if content_length is not None and content_length > self._max_body_bytes:
+            logger.warning(
+                "Rejected oversized request via Content-Length=%d limit=%d request_id=%s",
+                content_length,
+                self._max_body_bytes,
+                get_request_id(),
+            )
+            await self._send_too_large(scope, receive, send)
+            return
+
+        buffered_messages: deque[Message] = deque()
+        bytes_received = 0
+
+        while True:
+            message = await receive()
+            msg_type = message.get("type")
+            if msg_type == "http.request":
+                bytes_received += len(message.get("body", b""))
+                if bytes_received > self._max_body_bytes:
+                    logger.warning(
+                        "Rejected oversized streamed request bytes=%d limit=%d request_id=%s",
+                        bytes_received,
+                        self._max_body_bytes,
+                        get_request_id(),
+                    )
+                    await self._send_too_large(scope, receive, send)
+                    return
+                buffered_messages.append(message)
+                if not message.get("more_body", False):
+                    break
+            else:
+                buffered_messages.append(message)
+                if msg_type == "http.disconnect":
+                    break
+
+        async def replay_receive() -> Message:
+            if buffered_messages:
+                return buffered_messages.popleft()
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+    @staticmethod
+    def _parse_content_length(scope: Scope) -> int | None:
+        """Return parsed non-negative Content-Length, None if absent, or -1 if invalid."""
+        for key, val in scope.get("headers", ()):
+            if key.lower() == b"content-length":
+                try:
+                    parsed = int(val.decode("ascii").strip())
+                except (UnicodeDecodeError, ValueError):
+                    return -1
+                return parsed if parsed >= 0 else -1
+        return None
+
+    async def _send_too_large(
+        self, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        max_mb = round(self._max_image_size_bytes / (1024 * 1024), 2)
+        await self._send_error(
+            scope,
+            receive,
+            send,
+            status_code=413,
+            code="IMAGE_TOO_LARGE",
+            message=(
+                f"The uploaded image exceeds the maximum allowed size of {max_mb:g} MB."
+            ),
+            details={"max_size_bytes": self._max_image_size_bytes},
+        )
+
+    @staticmethod
+    async def _send_error(
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+        *,
+        status_code: int,
+        code: str,
+        message: str,
+        details: dict | None,
+    ) -> None:
+        req_id = get_request_id()
+        response = JSONResponse(
+            status_code=status_code,
+            content=ErrorResponse(
+                error=ErrorDetail(code=code, message=message, details=details),
+                request_id=req_id,
+            ).model_dump(),
+            headers={REQUEST_ID_HEADER: req_id},
+        )
+        await response(scope, receive, send)
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):

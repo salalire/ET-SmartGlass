@@ -75,8 +75,9 @@ Available configuration variables:
 | `APP_VERSION` | `1.0.0` | API and application version |
 | `ENVIRONMENT` | `development` | Runtime environment (`development`, `staging`, `production`) |
 | `API_PREFIX` | `/api/v1` | URL prefix for versioned API routes |
-| `DEBUG` | `true` | Enables debug mode and interactive API docs |
+| `DEBUG` | `false` *(code)* / `true` *(`.env.example`)* | Enables debug mode outside production (always disabled when `ENVIRONMENT=production`) |
 | `MAX_IMAGE_SIZE_BYTES` | `5242880` | Maximum uploaded image size in bytes (5 MB default) |
+| `MULTIPART_OVERHEAD_BYTES` | `262144` | Extra multipart form overhead allowed above `MAX_IMAGE_SIZE_BYTES` by the ASGI body guard |
 | `IMAGE_READ_CHUNK_SIZE_BYTES` | `65536` | Chunk size in bytes for streaming upload size checks |
 | `ALLOWED_IMAGE_TYPES` | `["image/jpeg","image/png","image/webp"]` | Allowed uploaded image MIME types |
 | `MAX_QUESTION_LENGTH` | `500` | Maximum trimmed character length for `/ai/ask` questions |
@@ -88,6 +89,14 @@ Available configuration variables:
 | `GEMINI_THINKING_LEVEL` | `low` | Thinking level (`low`, `medium`, `high`, or unset) |
 | `GEMINI_MAX_OUTPUT_TOKENS` | `1024` | Max combined output tokens for Gemini responses |
 | `GEMINI_TEMPERATURE` | `0.3` | Sampling temperature (`0.0`–`2.0`) |
+| `AI_RATE_LIMIT_ENABLED` | `true` | Enables in-memory AI rate limiting and concurrency guards (single-instance only) |
+| `AI_RATE_LIMIT_PER_MINUTE` | `5` | Max AI requests per minute aligned with Gemini Free Tier |
+| `AI_RATE_LIMIT_PER_DAY` | `20` | Max AI requests per 24-hour window aligned with Gemini Free Tier |
+| `AI_DUPLICATE_WINDOW_SECONDS` | `5.0` | Window in seconds blocking identical rapid retries / double-taps |
+| `AI_MAX_CONCURRENT_REQUESTS` | `2` | Max simultaneous Gemini API calls via asyncio semaphore |
+| `AI_CONCURRENCY_WAIT_SECONDS` | `2.0` | Max wait in seconds for a concurrency slot before returning `503` |
+
+> **Single-Instance Limiter Note:** The built-in rate limiter and semaphore store state in memory and protect a **single backend instance** (run Uvicorn with 1 worker). Multi-instance deployments require a shared store such as Redis.
 
 > **Security & Privacy Note:** Never commit `.env` files or real API keys to version control. Under Google AI Studio's **Free Tier**, prompts and uploaded images may be used by Google to improve its products; do not upload identifiable or sensitive real-user images during initial testing.
 

@@ -89,6 +89,25 @@ def test_api_documentation_disabled_in_production() -> None:
     assert prod_client.get("/openapi.json").status_code == 404
 
 
+def test_debug_defaults_false_and_docs_disabled_in_production_even_when_debug_true() -> None:
+    """DEBUG defaults to False and production always disables docs and debug mode."""
+    default_settings = Settings(_env_file=None)
+    assert default_settings.debug is False
+    assert default_settings.docs_enabled is True  # development environment
+
+    prod_with_debug = Settings(_env_file=None, environment="production", debug=True)
+    assert prod_with_debug.is_production is True
+    assert prod_with_debug.effective_debug is False
+    assert prod_with_debug.docs_enabled is False
+
+    prod_app = create_app(prod_with_debug)
+    assert prod_app.debug is False
+    prod_client = TestClient(prod_app)
+    assert prod_client.get("/docs").status_code == 404
+    assert prod_client.get("/redoc").status_code == 404
+    assert prod_client.get("/openapi.json").status_code == 404
+
+
 def test_settings_loads_from_env_file(tmp_path: Path) -> None:
     """Settings should load configuration values cleanly from a .env file."""
     env_file = tmp_path / ".env"

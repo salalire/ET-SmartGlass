@@ -33,7 +33,7 @@ Vision AI processing over mobile connections requires longer receive timeouts th
 |---|---|---|
 | `connectTimeout` | `10 seconds` | Fails reasonably fast when backend/network is unreachable. |
 | `sendTimeout` | `20 seconds` | Accommodates uploading JPEG/PNG images (up to 5 MB) over slower mobile links. |
-| `receiveTimeout` | `45 seconds` | Allows time for server-side image validation/prep plus Vision AI inference. |
+| `receiveTimeout` | `95 seconds` | Exceeds the backend's 90-second AI timeout so slow Vision AI responses or clean `504` errors reach Flutter without premature client aborts. |
 
 ### Illustrative Dio Client Setup
 
@@ -50,7 +50,7 @@ class ApiClientFactory {
         baseUrl: baseUrl,
         connectTimeout: const Duration(seconds: 10),
         sendTimeout: const Duration(seconds: 20),
-        receiveTimeout: const Duration(seconds: 45),
+        receiveTimeout: const Duration(seconds: 95),
         headers: const {
           'Accept': 'application/json',
         },
@@ -363,6 +363,8 @@ String _friendlyMessageForCode(String code, {required String fallback}) {
       return 'Please ask a question after capturing the photo.';
     case 'INVALID_QUESTION':
       return 'Your question was too long or invalid. Please ask a shorter question.';
+    case 'RATE_LIMIT_EXCEEDED':
+      return 'Too many AI requests right now. Please wait a moment and try again.';
     case 'AI_PROVIDER_UNAVAILABLE':
     case 'REQUEST_TIMEOUT':
       return 'The AI assistant is temporarily unavailable. Please try again shortly.';

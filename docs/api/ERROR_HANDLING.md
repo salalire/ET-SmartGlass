@@ -53,8 +53,9 @@ Every error returned by the ET-SmartGlass FastAPI backend—including FastAPI/Py
 | `INVALID_QUESTION` | `400` | On `/api/v1/ai/ask`, the trimmed `question` exceeds the configured max length (default `500` chars) or violates input rules. |
 | `INVALID_IMAGE_DATA` | `400` | The uploaded file declares a valid MIME type and size, but its bytes are truncated, corrupted, or cannot be decoded as a valid image. |
 | `UNSUPPORTED_IMAGE_FORMAT` | `415` | Declared MIME type or actual image file signature is not one of the configured formats (`image/jpeg`, `image/png`, `image/webp`). |
-| `IMAGE_TOO_LARGE` | `413` | Uploaded image exceeds the configured size limit (default `5 MB` / `5,242,880` bytes), rejected while streaming the upload. |
-| `AI_PROVIDER_UNAVAILABLE` | `503` | The upstream vision-capable AI service is unreachable, experiencing downtime, rate-limited, or misconfigured on the backend. |
+| `IMAGE_TOO_LARGE` | `413` | Uploaded image exceeds the configured size limit (default `5 MB` / `5,242,880` bytes), rejected before/during streaming the upload. |
+| `RATE_LIMIT_EXCEEDED` | `429` | Per-minute (`5` RPM), daily (`20` RPD), or short duplicate-request guard triggered (`Retry-After` header included). |
+| `AI_PROVIDER_UNAVAILABLE` | `503` | The upstream vision-capable AI service is unreachable, unconfigured, rate-limited, or concurrency-saturated. |
 | `REQUEST_TIMEOUT` | `504` | Processing or waiting for the upstream Vision AI service exceeded the configured backend timeout. |
 | `INTERNAL_SERVER_ERROR` | `500` | Unexpected unhandled server failure; safe generic message returned while full traceback is logged server-side with `request_id`. |
 
@@ -207,6 +208,23 @@ Every error returned by the ET-SmartGlass FastAPI backend—including FastAPI/Py
 }
 ```
 
+### 4.11 Rate Limit Exceeded (`429 Too Many Requests`)
+Returned with a `Retry-After` HTTP header (in seconds):
+```json
+{
+  "status": "error",
+  "error": {
+    "code": "RATE_LIMIT_EXCEEDED",
+    "message": "Too many AI requests. Please wait a moment and try again.",
+    "details": {
+      "limit_type": "per_minute",
+      "retry_after_seconds": 42
+    }
+  },
+  "request_id": "req-b422e2f9-7890-4a11-bb00-1122bb880012"
+}
+```
+
 ---
 
 ## 5. Flutter Client Error-Handling Expectations
@@ -219,6 +237,7 @@ Because ET-SmartGlass targets users with visual impairments, **every API error m
 | `UNSUPPORTED_IMAGE_FORMAT` / `IMAGE_TOO_LARGE` | Log diagnostic info; compress/re-encode image locally before retrying or notify user to recapture. |
 | `EMPTY_QUESTION` / `INVALID_QUESTION` | Prompt user to re-speak or shorten their question before sending. |
 | `INVALID_REQUEST` | Surface safe fallback message and log `request_id` for developer debugging. |
+| `RATE_LIMIT_EXCEEDED` | Respect `Retry-After` / `details.retry_after_seconds` and inform user (*"Too many requests right now. Please wait a moment and try again."*). |
 | `AI_PROVIDER_UNAVAILABLE` / `REQUEST_TIMEOUT` | Inform user gracefully (*"The AI service is taking too long or is unavailable right now. Please try again."*). Do **not** auto-retry indefinitely. |
 | `INTERNAL_SERVER_ERROR` | Inform user safely and log `request_id` locally for bug reports. |
 | **Client-side Dio Network / Timeout Errors** | Map `DioExceptionType.connectionTimeout`, `receiveTimeout`, and `connectionError` (no internet / server unreachable) to local offline notices—e.g., *"No internet connection. Obstacle alerts are still active on your glasses."* |

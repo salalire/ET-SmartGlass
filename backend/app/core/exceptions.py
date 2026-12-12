@@ -25,6 +25,7 @@ class ErrorCode(str, Enum):
     INVALID_IMAGE_DATA = "INVALID_IMAGE_DATA"
     UNSUPPORTED_IMAGE_FORMAT = "UNSUPPORTED_IMAGE_FORMAT"
     IMAGE_TOO_LARGE = "IMAGE_TOO_LARGE"
+    RATE_LIMIT_EXCEEDED = "RATE_LIMIT_EXCEEDED"
     AI_PROVIDER_UNAVAILABLE = "AI_PROVIDER_UNAVAILABLE"
     REQUEST_TIMEOUT = "REQUEST_TIMEOUT"
     INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
@@ -40,12 +41,14 @@ class AppError(Exception):
         code: ErrorCode,
         message: str,
         details: dict[str, Any] | list[Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
         self.details = details
+        self.headers = headers or {}
 
 
 class InvalidRequestError(AppError):
@@ -170,6 +173,29 @@ class ImageTooLargeError(AppError):
         )
 
 
+class RateLimitExceededError(AppError):
+    """Raised when AI rate limits or duplicate-request protections trigger."""
+
+    def __init__(
+        self,
+        *,
+        limit_type: str,
+        retry_after_seconds: int,
+        message: str = "Too many AI requests. Please wait a moment and try again.",
+    ) -> None:
+        retry_after = max(1, retry_after_seconds)
+        super().__init__(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            code=ErrorCode.RATE_LIMIT_EXCEEDED,
+            message=message,
+            details={
+                "limit_type": limit_type,
+                "retry_after_seconds": retry_after,
+            },
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
 class AIProviderUnavailableError(AppError):
     """Raised when no Vision AI provider is configured or upstream is unavailable."""
 
@@ -179,12 +205,14 @@ class AIProviderUnavailableError(AppError):
             "The AI service is temporarily unavailable. Please try again shortly."
         ),
         details: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             code=ErrorCode.AI_PROVIDER_UNAVAILABLE,
             message=message,
             details=details,
+            headers=headers,
         )
 
 
@@ -213,6 +241,7 @@ def build_error_response(
     code: ErrorCode,
     message: str,
     details: dict[str, Any] | list[Any] | None = None,
+    extra_headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     """Build a standardized JSON error response with X-Request-ID header."""
     request_id = get_request_id(request)
@@ -220,10 +249,13 @@ def build_error_response(
         error=ErrorDetail(code=code.value, message=message, details=details),
         request_id=request_id,
     )
+    headers = {REQUEST_ID_HEADER: request_id}
+    if extra_headers:
+        headers.update(extra_headers)
     return JSONResponse(
         status_code=status_code,
         content=body.model_dump(),
-        headers={REQUEST_ID_HEADER: request_id},
+        headers=headers,
     )
 
 
@@ -285,6 +317,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             code=exc.code,
             message=exc.message,
             details=exc.details,
+            extra_headers=exc.headers,
         )
 
     @app.exception_handler(RequestValidationError)

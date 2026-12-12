@@ -16,6 +16,10 @@ from app.core.exceptions import (
 )
 from app.schemas.ai import AskResponse, DescribeResponse, DetailLevel
 from app.services.image_validation import ValidatedImage
+from app.services.rate_limiter import (
+    InMemoryAIRateLimiter,
+    build_request_fingerprint,
+)
 
 logger = logging.getLogger("et_smartglass.ai")
 
@@ -67,16 +71,18 @@ class UnconfiguredVisionAIProvider(VisionAIProvider):
 
 
 class VisionAIService:
-    """Orchestrates Vision AI calls with timeouts, timing, and safe error handling."""
+    """Orchestrates Vision AI calls with rate limits, timeouts, timing, and error safety."""
 
     def __init__(
         self,
         *,
         provider: VisionAIProvider,
         timeout_seconds: float,
+        rate_limiter: InMemoryAIRateLimiter | None = None,
     ) -> None:
         self._provider = provider
         self._timeout_seconds = timeout_seconds
+        self._rate_limiter = rate_limiter
 
     async def describe_scene(
         self,
@@ -86,13 +92,20 @@ class VisionAIService:
         language: str,
     ) -> DescribeResponse:
         """Generate a scene description via the configured Vision AI provider."""
+        fingerprint = build_request_fingerprint(
+            operation="describe",
+            image=image,
+            detail_or_question=detail_level.value,
+            language=language,
+        )
         started = time.perf_counter()
-        text = await self._execute_with_timeout(
-            self._provider.describe_scene(
+        text = await self._run_guarded(
+            fingerprint=fingerprint,
+            coro_factory=lambda: self._provider.describe_scene(
                 image,
                 detail_level=detail_level,
                 language=language,
-            )
+            ),
         )
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         return DescribeResponse(
@@ -108,19 +121,34 @@ class VisionAIService:
         language: str,
     ) -> AskResponse:
         """Answer an image-based question via the configured Vision AI provider."""
+        fingerprint = build_request_fingerprint(
+            operation="ask",
+            image=image,
+            detail_or_question=question,
+            language=language,
+        )
         started = time.perf_counter()
-        text = await self._execute_with_timeout(
-            self._provider.answer_question(
+        text = await self._run_guarded(
+            fingerprint=fingerprint,
+            coro_factory=lambda: self._provider.answer_question(
                 image,
                 question=question,
                 language=language,
-            )
+            ),
         )
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         return AskResponse(
             answer=text,
             processing_time_ms=elapsed_ms,
         )
+
+    async def _run_guarded(self, *, fingerprint: str, coro_factory) -> str:
+        """Apply rate/concurrency guards when configured and run provider call."""
+        if self._rate_limiter is None:
+            return await self._execute_with_timeout(coro_factory())
+
+        async with self._rate_limiter.limit(fingerprint):
+            return await self._execute_with_timeout(coro_factory())
 
     async def _execute_with_timeout(self, coro) -> str:
         """Execute a provider coroutine with timeout and safe error normalization."""
@@ -178,12 +206,34 @@ def get_ai_provider(
     )
 
 
+def get_ai_rate_limiter(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> InMemoryAIRateLimiter:
+    """Return the app-scoped in-memory AI rate limiter."""
+    limiter = getattr(request.app.state, "ai_rate_limiter", None)
+    if isinstance(limiter, InMemoryAIRateLimiter):
+        return limiter
+    limiter = InMemoryAIRateLimiter(
+        enabled=settings.ai_rate_limit_enabled,
+        per_minute=settings.ai_rate_limit_per_minute,
+        per_day=settings.ai_rate_limit_per_day,
+        duplicate_window_seconds=settings.ai_duplicate_window_seconds,
+        max_concurrent_requests=settings.ai_max_concurrent_requests,
+        concurrency_wait_seconds=settings.ai_concurrency_wait_seconds,
+    )
+    request.app.state.ai_rate_limiter = limiter
+    return limiter
+
+
 def get_ai_service(
     settings: Settings = Depends(get_settings),
     provider: VisionAIProvider = Depends(get_ai_provider),
+    rate_limiter: InMemoryAIRateLimiter = Depends(get_ai_rate_limiter),
 ) -> VisionAIService:
     """Build VisionAIService for dependency injection in FastAPI routes."""
     return VisionAIService(
         provider=provider,
         timeout_seconds=settings.ai_request_timeout_seconds,
+        rate_limiter=rate_limiter,
     )
