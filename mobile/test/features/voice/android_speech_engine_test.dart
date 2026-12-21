@@ -72,11 +72,32 @@ void main() {
 
   test('rejects phrases containing commands without executing them', () {
     expect(VoiceCommand.parse(' Describe! '), VoiceCommand.describe);
+    expect(VoiceCommand.parse('describe scene'), VoiceCommand.describe);
+    expect(VoiceCommand.parse('describe surroundings'), VoiceCommand.describe);
+    expect(VoiceCommand.parse('describe image'), VoiceCommand.describe);
+    expect(VoiceCommand.parse('describe this'), VoiceCommand.describe);
+    expect(VoiceCommand.parse('open describe'), VoiceCommand.describe);
+    expect(VoiceCommand.parse('the scribe'), VoiceCommand.describe);
     expect(VoiceCommand.parse('ASK.'), VoiceCommand.ask);
+    expect(VoiceCommand.parse('ask question'), VoiceCommand.ask);
+    expect(VoiceCommand.parse('please ask a question'), VoiceCommand.ask);
     expect(VoiceCommand.parse('Read'), VoiceCommand.read);
+    expect(VoiceCommand.parse('read text'), VoiceCommand.read);
+    expect(VoiceCommand.parse('scan text'), VoiceCommand.read);
+    expect(VoiceCommand.parse('go to read'), VoiceCommand.read);
     expect(VoiceCommand.parse('navigate'), VoiceCommand.navigate);
+    expect(VoiceCommand.parse('navigation'), VoiceCommand.navigate);
+    expect(VoiceCommand.parse('get directions'), VoiceCommand.navigate);
     expect(VoiceCommand.parse('STOP  SPEECH!'), VoiceCommand.stop);
+    expect(VoiceCommand.parse('stop'), VoiceCommand.stop);
+    expect(VoiceCommand.parse('stop speaking'), VoiceCommand.stop);
+    expect(VoiceCommand.parse('please stop speech'), VoiceCommand.stop);
     expect(VoiceCommand.parse('read me a story'), isNull);
     expect(VoiceCommand.parse('do not stop speech'), isNull);
+    expect(VoiceCommand.parse('please do not stop speech'), isNull);
+    expect(VoiceCommand.parse("don't describe"), isNull);
+    expect(VoiceCommand.parse('no navigate'), isNull);
+    expect(VoiceCommand.parse('open stop'), isNull);
+    expect(VoiceCommand.parse('   '), isNull);
   });
 }

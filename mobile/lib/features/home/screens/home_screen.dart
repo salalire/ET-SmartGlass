@@ -78,6 +78,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted &&
           attempt == _voiceGeneration &&
           ModalRoute.of(context)?.isCurrent == true) {
+        if (!MediaQuery.accessibleNavigationOf(context)) {
+          unawaited(widget.voiceFeedback?.speak(error.message));
+        }
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(error.message)));
