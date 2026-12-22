@@ -30,7 +30,6 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _checkingHealth = false;
   HealthResponse? _health;
   String? _healthError;
-
   bool _listening = false;
   int _voiceGeneration = 0;
 
@@ -59,9 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted ||
           attempt != _voiceGeneration ||
           command == null ||
-          ModalRoute.of(context)?.isCurrent != true) {
-        return;
-      }
+          ModalRoute.of(context)?.isCurrent != true) return;
       final route = switch (command) {
         VoiceCommand.describe => RouteConstants.describe,
         VoiceCommand.ask => RouteConstants.ask,
@@ -81,9 +78,8 @@ class _HomeScreenState extends State<HomeScreen> {
         if (!MediaQuery.accessibleNavigationOf(context)) {
           unawaited(widget.voiceFeedback?.speak(error.message));
         }
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
       }
     } finally {
       if (mounted && attempt == _voiceGeneration) {
@@ -94,14 +90,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _checkBackendHealth() async {
     if (_checkingHealth) return;
-    setState(() {
-      _checkingHealth = true;
-      _healthError = null;
-    });
-
+    setState(() { _checkingHealth = true; _healthError = null; });
     final result = await _api.checkHealth();
     if (!mounted) return;
-
     setState(() {
       _checkingHealth = false;
       if (result.isSuccess) {
@@ -117,88 +108,304 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('ET-SmartGlass'),
-        actions: [
-          if (widget.voiceFeedback != null)
-            IconButton(
-              icon: const Icon(Icons.stop),
-              tooltip: 'Stop speech',
-              onPressed: widget.voiceFeedback!.stop,
-            ),
-          IconButton(
-            icon: const Icon(Icons.bluetooth),
-            tooltip: 'Device Status',
-            onPressed: () => context.push(RouteConstants.bluetooth),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings),
-            tooltip: 'Settings',
-            onPressed: () => context.push(RouteConstants.settings),
-          ),
-        ],
-      ),
       body: SafeArea(
-        child: Semantics(
-          label: 'Main menu. Choose a feature to begin.',
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'What would you like to do?',
-                  style: theme.textTheme.headlineMedium,
-                  textAlign: TextAlign.center,
+        child: CustomScrollView(
+          slivers: [
+            // ── App Bar ──────────────────────────────────────────────
+            SliverAppBar(
+              expandedHeight: 140,
+              floating: false,
+              pinned: true,
+              backgroundColor: colors.surface,
+              flexibleSpace: FlexibleSpaceBar(
+                titlePadding: const EdgeInsets.only(left: 20, bottom: 16),
+                title: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: colors.primary.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(Icons.remove_red_eye,
+                          color: colors.primary, size: 20),
+                    ),
+                    const SizedBox(width: 10),
+                    Text('ET-SmartGlass',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.bold,
+                        )),
+                  ],
                 ),
-                const SizedBox(height: 20),
-                _BackendStatusCard(
-                  checking: _checkingHealth,
-                  health: _health,
-                  error: _healthError,
-                  onCheck: _checkBackendHealth,
-                ),
-                const SizedBox(height: 24),
-                if (widget.voiceInput != null) ...[
-                  OutlinedButton.icon(
-                    onPressed: _listenForCommand,
-                    icon: const Icon(Icons.mic),
-                    label: Text(
-                      _listening ? 'Cancel listening' : 'Voice command',
+                background: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        colors.primary.withValues(alpha: 0.3),
+                        colors.surface,
+                      ],
                     ),
                   ),
+                  child: Align(
+                    alignment: Alignment.topRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8, right: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (widget.voiceFeedback != null)
+                            IconButton(
+                              icon: const Icon(Icons.stop),
+                              tooltip: 'Stop speech',
+                              onPressed: widget.voiceFeedback!.stop,
+                            ),
+                          IconButton(
+                            icon: const Icon(Icons.bluetooth),
+                            tooltip: 'Device Status',
+                            onPressed: () =>
+                                context.push(RouteConstants.bluetooth),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.settings),
+                            tooltip: 'Settings',
+                            onPressed: () =>
+                                context.push(RouteConstants.settings),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // ── Body ─────────────────────────────────────────────────
+            SliverPadding(
+              padding: const EdgeInsets.all(16),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
+                  // Greeting
+                  Text(
+                    'What would you like to do?',
+                    style: theme.textTheme.headlineMedium,
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 16),
-                ],
-                _FeatureButton(
-                  icon: Icons.visibility,
-                  label: 'Describe',
-                  hint: 'Describe your surroundings using AI',
-                  onTap: () => context.push(RouteConstants.describe),
+
+                  // Backend status card
+                  _BackendStatusCard(
+                    checking: _checkingHealth,
+                    health: _health,
+                    error: _healthError,
+                    onCheck: _checkBackendHealth,
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Voice command button
+                  if (widget.voiceInput != null) ...[
+                    _VoiceCommandButton(
+                      listening: _listening,
+                      onTap: _listenForCommand,
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // Feature grid
+                  Text(
+                    'Features',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: colors.onSurface.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 1.1,
+                    children: [
+                      _FeatureCard(
+                        icon: Icons.visibility,
+                        label: 'Describe',
+                        hint: 'Describe your surroundings using AI',
+                        color: const Color(0xFF1565C0),
+                        onTap: () => context.push(RouteConstants.describe),
+                      ),
+                      _FeatureCard(
+                        icon: Icons.question_answer,
+                        label: 'Ask',
+                        hint: 'Ask a question about what the camera sees',
+                        color: const Color(0xFF00897B),
+                        onTap: () => context.push(RouteConstants.ask),
+                      ),
+                      _FeatureCard(
+                        icon: Icons.text_fields,
+                        label: 'Read',
+                        hint: 'Read text from signs, labels, or documents',
+                        color: const Color(0xFF6A1B9A),
+                        onTap: () => context.push(RouteConstants.read),
+                      ),
+                      _FeatureCard(
+                        icon: Icons.navigation,
+                        label: 'Navigate',
+                        hint: 'Get walking directions to a destination',
+                        color: const Color(0xFFE65100),
+                        onTap: () => context.push(RouteConstants.navigation),
+                      ),
+                      _FeatureCard(
+                        icon: Icons.camera_alt,
+                        label: 'Camera',
+                        hint: 'View or capture an image from the glasses',
+                        color: const Color(0xFF00695C),
+                        onTap: () => context.push(RouteConstants.camera),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Voice command button ──────────────────────────────────────────────────────
+
+class _VoiceCommandButton extends StatelessWidget {
+  final bool listening;
+  final VoidCallback onTap;
+
+  const _VoiceCommandButton({required this.listening, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: listening ? 'Cancel voice command' : 'Start voice command',
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: listening
+                  ? [colors.error, colors.error.withValues(alpha: 0.7)]
+                  : [colors.primary, colors.primary.withValues(alpha: 0.7)],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: (listening ? colors.error : colors.primary)
+                    .withValues(alpha: 0.3),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                listening ? Icons.mic_off : Icons.mic,
+                color: Colors.white,
+                size: 28,
+              ),
+              const SizedBox(width: 12),
+              Text(
+                listening ? 'Listening… tap to cancel' : 'Voice Command',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
                 ),
-                _FeatureButton(
-                  icon: Icons.question_answer,
-                  label: 'Ask',
-                  hint: 'Ask a question about what the camera sees',
-                  onTap: () => context.push(RouteConstants.ask),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Feature card ─────────────────────────────────────────────────────────────
+
+class _FeatureCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String hint;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _FeatureCard({
+    required this.icon,
+    required this.label,
+    required this.hint,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      hint: hint,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                color.withValues(alpha: 0.85),
+                color.withValues(alpha: 0.5),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: color.withValues(alpha: 0.3),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, color: Colors.white, size: 32),
                 ),
-                _FeatureButton(
-                  icon: Icons.text_fields,
-                  label: 'Read',
-                  hint: 'Read text from signs, labels, or documents',
-                  onTap: () => context.push(RouteConstants.read),
-                ),
-                _FeatureButton(
-                  icon: Icons.navigation,
-                  label: 'Navigate',
-                  hint: 'Get walking directions to a destination',
-                  onTap: () => context.push(RouteConstants.navigation),
-                ),
-                _FeatureButton(
-                  icon: Icons.camera_alt,
-                  label: 'Camera',
-                  hint: 'View or capture an image from the glasses camera',
-                  onTap: () => context.push(RouteConstants.camera),
+                const SizedBox(height: 12),
+                Text(
+                  label,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
               ],
             ),
@@ -208,6 +415,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+
+// ── Backend status card ───────────────────────────────────────────────────────
 
 class _BackendStatusCard extends StatelessWidget {
   final bool checking;
@@ -225,6 +434,8 @@ class _BackendStatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
     final String statusText;
     final IconData statusIcon;
     final Color statusColor;
@@ -232,19 +443,19 @@ class _BackendStatusCard extends StatelessWidget {
     if (checking) {
       statusText = 'Checking backend connection...';
       statusIcon = Icons.sync;
-      statusColor = theme.colorScheme.primary;
+      statusColor = colors.primary;
     } else if (health != null && health!.isHealthy) {
       statusText = 'Connected: ${health!.application} (v${health!.version})';
       statusIcon = Icons.cloud_done;
-      statusColor = theme.colorScheme.secondary;
+      statusColor = colors.secondary;
     } else if (error != null) {
       statusText = error!;
       statusIcon = Icons.cloud_off;
-      statusColor = theme.colorScheme.error;
+      statusColor = colors.error;
     } else {
-      statusText = 'Backend status not checked yet.';
+      statusText = 'Tap to check backend connection';
       statusIcon = Icons.cloud_queue;
-      statusColor = theme.colorScheme.onSurface.withValues(alpha: 0.8);
+      statusColor = colors.onSurface.withValues(alpha: 0.6);
     }
 
     return Semantics(
@@ -252,68 +463,59 @@ class _BackendStatusCard extends StatelessWidget {
       label: 'Backend status: $statusText',
       child: Card(
         margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(statusIcon, color: statusColor, size: 28),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      statusText,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: statusColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+        child: InkWell(
+          onTap: checking ? null : onCheck,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Semantics(
-                button: true,
-                label: 'Check backend connection',
-                child: OutlinedButton(
-                  onPressed: checking ? null : onCheck,
-                  child: Text(checking ? 'Checking...' : 'Check Connection'),
+                  child: checking
+                      ? SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: statusColor,
+                          ),
+                        )
+                      : Icon(statusIcon, color: statusColor, size: 24),
                 ),
-              ),
-            ],
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Backend Status',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colors.onSurface.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        statusText,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: statusColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  color: colors.onSurface.withValues(alpha: 0.4),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FeatureButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String hint;
-  final VoidCallback onTap;
-
-  const _FeatureButton({
-    required this.icon,
-    required this.label,
-    required this.hint,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      hint: hint,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: ElevatedButton.icon(
-          onPressed: onTap,
-          icon: Icon(icon, size: 28),
-          label: Text(label),
         ),
       ),
     );
