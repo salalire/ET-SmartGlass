@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
 /// Shows a bottom sheet letting the user pick camera or gallery.
@@ -16,7 +16,10 @@ Future<ImageSource?> showImageSourceDialog(BuildContext context) {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Choose Image Source', style: Theme.of(ctx).textTheme.titleLarge),
+              Text(
+                'Choose Image Source',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
               const SizedBox(height: 16),
               Semantics(
                 button: true,

@@ -8,7 +8,17 @@
 
 ## Features
 
-| Feature | Status | Notes |
+## Prerequisites
+
+- **Flutter SDK**: `3.50.3` (or compatible matching `Dart SDK ^3.12.0`)
+- **Android SDK** (for building/running on Android emulator or physical device)
+- **FastAPI Backend**: Running from `backend/` (defaults to port `8000`)
+
+## Configuration (`--dart-define`)
+
+No API keys are stored in the Flutter app. Configure backend connectivity at build/run time:
+
+| Target Environment | `--dart-define=API_BASE_URL=...` | Notes |
 |---|---|---|
 | Home screen | ✅ Done | 5 feature buttons with accessibility labels |
 | Describe | ✅ Done | Sends image to backend, auto-speaks result |

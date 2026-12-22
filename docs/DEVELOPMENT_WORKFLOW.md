@@ -99,3 +99,40 @@ Write concise, descriptive commit messages using Conventional Commits format so 
 - **Shared Support Without Overlap:** Supporting members assist through interface reviews, mocks, and integration testing rather than duplicating or overwriting the Primary Owner's active module work.
 - **Hand-Off Clarity:** When blocked on an external dependency (e.g., hardware team specs), the Primary Owner creates a documented mock interface so downstream work can continue cleanly.
 - **Explicit Reassignment:** If workload shifts during testing or hardware integration, any transfer of primary ownership must be discussed by all three members and reflected in `docs/TASK_CLASSIFICATION.md`.
+
+---
+
+## 7. Continuous Integration (CI)
+
+All pull requests and pushes to `main` run the `.github/workflows/ci.yml` workflow (`CI`), which gates merge readiness through four jobs:
+
+- **`detect-changes`:** Classifies changed paths conservatively (`mobile/**` runs `mobile`; `backend/**` runs `backend`; shared interface contracts in `docs/api/`, `docs/bluetooth/`, `docs/camera/`, CI workflow/helper files, and any unclassified root files trigger **both**; documentation-only updates in `README.md`, `docs/DEVELOPMENT_WORKFLOW.md`, `docs/SOFTWARE_ARCHITECTURE.md`, `docs/TASK_CLASSIFICATION.md`, `docs/architecture/`, and `docs/integration/` skip both with `reason=docs-only`). Any missing or ambiguous Git diff history fails safe to running both suites.
+- **`mobile` (Flutter `3.50.3`):** Runs dependency resolution (`dart pub get --enforce-lockfile`), formatting (`dart format --output=none --set-exit-if-changed .`), static analysis (`flutter analyze --no-pub --fatal-infos --fatal-warnings`), and unit/widget tests (`flutter test --no-pub --machine` verified for non-empty passing results and zero skipped tests).
+- **`backend` (Python `3.14` on Linux):** Installs `backend/requirements.txt` and runs `python -m pytest -q`.
+- **`CI` (`ci-result`):** Always runs last to enforce that every required suite succeeded (never silently passing a failed or unexpectedly skipped job) and publishes a run summary.
+
+### Running CI Checks Locally
+
+Run the matching local commands before opening or updating a PR:
+
+```sh
+# Mobile checks
+cd mobile
+dart pub get --enforce-lockfile
+dart format --output=none --set-exit-if-changed .
+flutter analyze --no-pub --fatal-infos --fatal-warnings
+flutter test --no-pub
+```
+
+```sh
+# Backend checks (Linux / Ubuntu environment; backend/requirements.txt pins uvloop)
+cd backend
+python -m pip install -r requirements.txt
+python -m pytest -q
+```
+
+### Quick Failure Triage
+
+- **Formatting failure:** Run `dart format lib test` inside `mobile/` and commit the formatted output.
+- **Analyzer failure:** Resolve all warnings/infos surfaced by `flutter analyze --no-pub --fatal-infos --fatal-warnings` cleanly in code rather than suppressing lints globally.
+- **Test or skip failure:** Run `flutter test --no-pub --reporter expanded` (or `python -m pytest -v`) to isolate the failing or skipped test case and inspect assertion mismatches before re-pushing.

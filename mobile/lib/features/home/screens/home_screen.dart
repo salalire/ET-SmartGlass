@@ -1,13 +1,24 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:et_smartglass/core/constants/route_constants.dart';
 import 'package:et_smartglass/core/services/api_service.dart';
+import 'package:et_smartglass/core/services/integration_interfaces.dart';
+import 'package:et_smartglass/features/voice/services/speech_input_service.dart';
 import 'package:et_smartglass/models/health_response.dart';
 
 class HomeScreen extends StatefulWidget {
   final ApiService? apiService;
+  final VoiceFeedbackPort? voiceFeedback;
+  final ManagedVoiceInput? voiceInput;
 
-  const HomeScreen({super.key, this.apiService});
+  const HomeScreen({
+    super.key,
+    this.apiService,
+    this.voiceFeedback,
+    this.voiceInput,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -19,6 +30,67 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _checkingHealth = false;
   HealthResponse? _health;
   String? _healthError;
+
+  bool _listening = false;
+  int _voiceGeneration = 0;
+
+  @override
+  void dispose() {
+    if (_listening) unawaited(widget.voiceInput?.cancel());
+    super.dispose();
+  }
+
+  Future<void> _listenForCommand() async {
+    final input = widget.voiceInput;
+    if (input == null) return;
+    final attempt = ++_voiceGeneration;
+    if (_listening) {
+      await input.cancel();
+      if (mounted && attempt == _voiceGeneration) {
+        setState(() => _listening = false);
+      }
+      return;
+    }
+    setState(() => _listening = true);
+    try {
+      await widget.voiceFeedback?.stop();
+      if (!mounted || attempt != _voiceGeneration) return;
+      final command = await input.listenForCommand();
+      if (!mounted ||
+          attempt != _voiceGeneration ||
+          command == null ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      final route = switch (command) {
+        VoiceCommand.describe => RouteConstants.describe,
+        VoiceCommand.ask => RouteConstants.ask,
+        VoiceCommand.read => RouteConstants.read,
+        VoiceCommand.navigate => RouteConstants.navigation,
+        VoiceCommand.stop => null,
+      };
+      if (route == null) {
+        await widget.voiceFeedback?.stop();
+      } else {
+        unawaited(context.push<void>(route));
+      }
+    } on VoiceInputException catch (error) {
+      if (mounted &&
+          attempt == _voiceGeneration &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        if (!MediaQuery.accessibleNavigationOf(context)) {
+          unawaited(widget.voiceFeedback?.speak(error.message));
+        }
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted && attempt == _voiceGeneration) {
+        setState(() => _listening = false);
+      }
+    }
+  }
 
   Future<void> _checkBackendHealth() async {
     if (_checkingHealth) return;
@@ -49,6 +121,12 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('ET-SmartGlass'),
         actions: [
+          if (widget.voiceFeedback != null)
+            IconButton(
+              icon: const Icon(Icons.stop),
+              tooltip: 'Stop speech',
+              onPressed: widget.voiceFeedback!.stop,
+            ),
           IconButton(
             icon: const Icon(Icons.bluetooth),
             tooltip: 'Device Status',
@@ -82,6 +160,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   onCheck: _checkBackendHealth,
                 ),
                 const SizedBox(height: 24),
+                if (widget.voiceInput != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: _listenForCommand,
+                    icon: const Icon(Icons.mic),
+                    label: Text(
+                      _listening ? 'Cancel listening' : 'Voice command',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 _FeatureButton(
                   icon: Icons.visibility,
                   label: 'Describe',

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Displays an AI response, OCR text, or error message in a styled card.
 /// [type] is one of: 'describe', 'ask', 'read', 'error'.
@@ -34,7 +34,10 @@ class ResultCard extends StatelessWidget {
             Icon(icon, color: borderColor, size: 24),
             const SizedBox(width: 12),
             Expanded(
-              child: SelectableText(text, style: const TextStyle(fontSize: 17, height: 1.5)),
+              child: SelectableText(
+                text,
+                style: const TextStyle(fontSize: 17, height: 1.5),
+              ),
             ),
           ],
         ),

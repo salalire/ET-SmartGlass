@@ -1,25 +1,32 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:et_smartglass/core/constants/app_constants.dart';
 import 'package:et_smartglass/core/services/api_service.dart';
 import 'package:et_smartglass/core/services/database_service.dart';
-import 'package:et_smartglass/core/services/tts_service.dart';
+import 'package:et_smartglass/core/services/integration_interfaces.dart';
+import 'package:et_smartglass/features/camera/services/glasses_capture.dart';
 import 'package:et_smartglass/core/utils/image_utils.dart';
 import 'package:et_smartglass/models/ai_responses.dart';
 import 'package:et_smartglass/widgets/image_source_dialog.dart';
 import 'package:et_smartglass/widgets/result_card.dart';
+import 'package:et_smartglass/features/voice/widgets/result_speech_actions.dart';
 
 class DescribeScreen extends StatefulWidget {
   final ApiService? apiService;
   final DatabaseService? databaseService;
+  final CameraImageSource? glassesCamera;
+  final VoiceFeedbackPort? voiceFeedback;
   final Future<File?> Function(ImageSource)? imagePicker;
 
   const DescribeScreen({
     super.key,
     this.apiService,
     this.databaseService,
+    this.glassesCamera,
+    this.voiceFeedback,
     this.imagePicker,
   });
 
@@ -32,15 +39,18 @@ class _DescribeScreenState extends State<DescribeScreen> {
   DatabaseService get _db => widget.databaseService ?? DatabaseService.instance;
 
   ValidatedImageFile? _validatedImage;
+  File? _ownedGlassesImage;
   DescribeDetailLevel _detailLevel = DescribeDetailLevel.concise;
   String? _result;
   String? _error;
   bool _loading = false;
+  bool _capturingGlasses = false;
   CancelToken? _cancelToken;
   DateTime? _cooldownUntil;
 
   @override
   void dispose() {
+    unawaited(releaseGlassesImage(widget.glassesCamera, _ownedGlassesImage));
     _cancelToken?.cancel('Screen disposed');
     super.dispose();
   }
@@ -50,21 +60,52 @@ class _DescribeScreenState extends State<DescribeScreen> {
     final File? file = picker != null
         ? await picker(source)
         : (source == ImageSource.camera
-            ? await ImageUtils.pickFromCamera()
-            : await ImageUtils.pickFromGallery());
+              ? await ImageUtils.pickFromCamera()
+              : await ImageUtils.pickFromGallery());
 
-    if (!mounted || file == null) return;
+    await _useImage(file);
+  }
+
+  Future<void> _captureGlasses() async {
+    final camera = widget.glassesCamera;
+    if (camera == null || _capturingGlasses || _loading) return;
+    unawaited(releaseGlassesImage(camera, _ownedGlassesImage));
+    _ownedGlassesImage = null;
+    setState(() {
+      _capturingGlasses = true;
+      _validatedImage = null;
+      _error = null;
+      _result = null;
+    });
+    try {
+      final file = await captureGlassesImage(camera, (message) {
+        if (mounted) setState(() => _error = message);
+      });
+      await _useImage(file, fromGlasses: camera);
+    } finally {
+      if (mounted) setState(() => _capturingGlasses = false);
+    }
+  }
+
+  Future<void> _useImage(File? file, {CameraImageSource? fromGlasses}) async {
+    if (file == null) return;
+    if (!mounted) {
+      await releaseGlassesImage(fromGlasses, file);
+      return;
+    }
 
     final validation = await ImageUtils.validateImageFile(file);
-    if (!mounted) return;
-
-    if (!validation.isValid) {
+    if (!mounted || !validation.isValid) {
+      unawaited(releaseGlassesImage(fromGlasses, file));
+      if (!mounted) return;
       setState(() {
         _error = validation.error;
       });
       return;
     }
 
+    unawaited(releaseGlassesImage(widget.glassesCamera, _ownedGlassesImage));
+    _ownedGlassesImage = fromGlasses == null ? null : file;
     setState(() {
       _validatedImage = validation.image;
       _result = null;
@@ -105,11 +146,11 @@ class _DescribeScreenState extends State<DescribeScreen> {
 
     if (result.isSuccess) {
       final description = result.data!.description;
-      await _db.insertHistoryIfEnabled(
-        type: 'describe',
-        result: description,
-      );
+      await _db.insertHistoryIfEnabled(type: 'describe', result: description);
       if (!mounted) return;
+      if (!MediaQuery.accessibleNavigationOf(context)) {
+        unawaited(widget.voiceFeedback?.speak(description));
+      }
       setState(() {
         _result = description;
         _loading = false;
@@ -118,8 +159,6 @@ class _DescribeScreenState extends State<DescribeScreen> {
           const Duration(seconds: AppConstants.duplicateCooldownSeconds),
         );
       });
-      // Automatically speak the description
-      await TtsService.instance.speak(description);
     } else {
       final retrySeconds = result.retryAfterSeconds;
       setState(() {
@@ -170,16 +209,30 @@ class _DescribeScreenState extends State<DescribeScreen> {
                 button: true,
                 label: 'Choose image source',
                 child: ElevatedButton.icon(
-                  onPressed: _loading
+                  onPressed: _loading || _capturingGlasses
                       ? null
                       : () async {
                           final source = await showImageSourceDialog(context);
                           if (source != null) await _pickImage(source);
                         },
                   icon: const Icon(Icons.add_a_photo),
-                  label: Text(imageFile == null ? 'Select Image' : 'Change Image'),
+                  label: Text(
+                    imageFile == null ? 'Select Image' : 'Change Image',
+                  ),
                 ),
               ),
+              if (widget.glassesCamera != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _loading || _capturingGlasses
+                      ? null
+                      : _captureGlasses,
+                  icon: const Icon(Icons.camera_alt_outlined),
+                  label: Text(
+                    _capturingGlasses ? 'Capturing…' : 'Capture from glasses',
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               Semantics(
                 label: 'Description detail level',
@@ -205,7 +258,9 @@ class _DescribeScreenState extends State<DescribeScreen> {
                 button: true,
                 label: 'Describe the selected image',
                 child: ElevatedButton.icon(
-                  onPressed: (imageFile != null && !_loading) ? _describe : null,
+                  onPressed: (imageFile != null && !_loading)
+                      ? _describe
+                      : null,
                   icon: _loading
                       ? const SizedBox(
                           width: 20,
@@ -225,18 +280,11 @@ class _DescribeScreenState extends State<DescribeScreen> {
               ],
               const SizedBox(height: 24),
               if (_result != null) ResultCard(text: _result!, type: 'describe'),
-              if (_result != null) ...[
-                const SizedBox(height: 12),
-                Semantics(
-                  button: true,
-                  label: 'Speak the description aloud',
-                  child: OutlinedButton.icon(
-                    onPressed: () => TtsService.instance.speak(_result!),
-                    icon: const Icon(Icons.volume_up),
-                    label: const Text('Speak'),
-                  ),
+              if (_result != null && widget.voiceFeedback != null)
+                ResultSpeechActions(
+                  voice: widget.voiceFeedback!,
+                  text: _result!,
                 ),
-              ],
               if (_error != null) ResultCard(text: _error!, type: 'error'),
             ],
           ),

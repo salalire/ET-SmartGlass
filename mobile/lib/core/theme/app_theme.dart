@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Central theme for ET-SmartGlass.
 /// Designed for accessibility: high contrast, large text, clear focus indicators.
@@ -14,7 +14,9 @@ class AppTheme {
   static const Color onSurfaceDark = Color(0xFFE0E0E0);
 
   // High-contrast mode colours
-  static const Color highContrastPrimary = Color(0xFFFFD54F); // high-visibility amber
+  static const Color highContrastPrimary = Color(
+    0xFFFFD54F,
+  ); // high-visibility amber
   static const Color highContrastSecondary = Color(0xFF4FC3F7); // cyan
   static const Color highContrastError = Color(0xFFFF6E6E);
   static const Color highContrastBackground = Color(0xFF000000);
@@ -25,26 +27,26 @@ class AppTheme {
       highContrast ? highContrastDarkTheme : darkTheme;
 
   static ThemeData get darkTheme => _buildTheme(
-        primary: primaryColor,
-        onPrimary: Colors.white,
-        secondary: secondaryColor,
-        error: errorColor,
-        background: backgroundDark,
-        surface: surfaceDark,
-        onSurface: onSurfaceDark,
-        borderSide: BorderSide.none,
-      );
+    primary: primaryColor,
+    onPrimary: Colors.white,
+    secondary: secondaryColor,
+    error: errorColor,
+    background: backgroundDark,
+    surface: surfaceDark,
+    onSurface: onSurfaceDark,
+    borderSide: BorderSide.none,
+  );
 
   static ThemeData get highContrastDarkTheme => _buildTheme(
-        primary: highContrastPrimary,
-        onPrimary: Colors.black,
-        secondary: highContrastSecondary,
-        error: highContrastError,
-        background: highContrastBackground,
-        surface: highContrastSurface,
-        onSurface: highContrastOnSurface,
-        borderSide: const BorderSide(color: highContrastOnSurface, width: 2),
-      );
+    primary: highContrastPrimary,
+    onPrimary: Colors.black,
+    secondary: highContrastSecondary,
+    error: highContrastError,
+    background: highContrastBackground,
+    surface: highContrastSurface,
+    onSurface: highContrastOnSurface,
+    borderSide: const BorderSide(color: highContrastOnSurface, width: 2),
+  );
 
   static ThemeData _buildTheme({
     required Color primary,
@@ -71,13 +73,33 @@ class AppTheme {
 
       // Large, readable text throughout
       textTheme: TextTheme(
-        displayLarge: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: onSurface),
-        displayMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: onSurface),
-        headlineMedium: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: onSurface),
-        titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: onSurface),
+        displayLarge: TextStyle(
+          fontSize: 32,
+          fontWeight: FontWeight.bold,
+          color: onSurface,
+        ),
+        displayMedium: TextStyle(
+          fontSize: 28,
+          fontWeight: FontWeight.bold,
+          color: onSurface,
+        ),
+        headlineMedium: TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w600,
+          color: onSurface,
+        ),
+        titleLarge: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          color: onSurface,
+        ),
         bodyLarge: TextStyle(fontSize: 18, color: onSurface),
         bodyMedium: TextStyle(fontSize: 16, color: onSurface),
-        labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: onSurface),
+        labelLarge: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: onSurface,
+        ),
       ),
 
       // Large touch targets (minimum 48x48 dp per accessibility guidelines)
@@ -87,7 +109,9 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
           side: borderSide,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       ),
 
@@ -99,14 +123,20 @@ class AppTheme {
           side: borderSide == BorderSide.none
               ? BorderSide(color: onSurface.withValues(alpha: 0.5))
               : borderSide,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       ),
 
       appBarTheme: AppBarTheme(
         backgroundColor: surface,
         foregroundColor: onSurface,
-        titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: onSurface),
+        titleTextStyle: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          color: onSurface,
+        ),
         elevation: 0,
       ),
 

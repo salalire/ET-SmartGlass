@@ -19,7 +19,9 @@ void main() {
     test('returns false for file exceeding size limit', () async {
       final tempDir = Directory.systemTemp;
       final file = File('${tempDir.path}/test_large.jpg');
-      await file.writeAsBytes(List.filled(AppConstants.maxImageSizeBytes + 1, 0));
+      await file.writeAsBytes(
+        List.filled(AppConstants.maxImageSizeBytes + 1, 0),
+      );
 
       final result = await ImageUtils.isWithinSizeLimit(file);
       expect(result, false);
@@ -40,20 +42,33 @@ void main() {
   });
 
   group('ImageUtils — format detection & validateImageFile', () {
-    test('detects JPEG, PNG, and WebP magic bytes and corrects filename extension', () async {
-      final dir = await Directory.systemTemp.createTemp('image_utils_fmt_');
-      try {
-        final pngMisnamed = File('${dir.path}/photo.jpg');
-        await pngMisnamed.writeAsBytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]);
-        final res = await ImageUtils.validateImageFile(pngMisnamed);
-        expect(res.isValid, isTrue);
-        expect(res.image!.format, SupportedImageFormat.png);
-        expect(res.image!.mimeType, 'image/png');
-        expect(res.image!.filename, 'photo.png');
-      } finally {
-        await dir.delete(recursive: true);
-      }
-    });
+    test(
+      'detects JPEG, PNG, and WebP magic bytes and corrects filename extension',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('image_utils_fmt_');
+        try {
+          final pngMisnamed = File('${dir.path}/photo.jpg');
+          await pngMisnamed.writeAsBytes([
+            0x89,
+            0x50,
+            0x4E,
+            0x47,
+            0x0D,
+            0x0A,
+            0x1A,
+            0x0A,
+            0x00,
+          ]);
+          final res = await ImageUtils.validateImageFile(pngMisnamed);
+          expect(res.isValid, isTrue);
+          expect(res.image!.format, SupportedImageFormat.png);
+          expect(res.image!.mimeType, 'image/png');
+          expect(res.image!.filename, 'photo.png');
+        } finally {
+          await dir.delete(recursive: true);
+        }
+      },
+    );
 
     test('rejects unsupported, empty, and oversized files', () async {
       final dir = await Directory.systemTemp.createTemp('image_utils_err_');

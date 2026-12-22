@@ -1,0 +1,178 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_mobile: ${{ steps.filter.outputs.run_mobile }}
+      run_backend: ${{ steps.filter.outputs.run_backend }}
+      reason: ${{ steps.filter.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test CI helpers
+        run: node --test .github/scripts/ci-helpers.test.mjs
+     
+      - name: Classify changed paths
+        id: filter
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.event.after || github.sha }}
+        run: node .github/scripts/detect-changes.mjs
+
+  mobile:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.run_mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+          cache: true
+      - name: Print toolchain versions
+        run: |
+          flutter --version
+          dart --version
+      - name: Install dependencies
+        run: dart pub get --enforce-lockfile
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analyze code
+        run: flutter analyze --no-pub --fatal-infos --fatal-warnings
+      - name: Run tests
+        shell: bash
+        run: |
+          report_file="$(mktemp)"
+          trap 'rm -f "$report_file"' EXIT
+          set +e
+          flutter test --no-pub --machine > "$report_file"
+          test_exit=$?
+          set -e
+          node ../.github/scripts/check-flutter-test-machine.mjs "$report_file" "$test_exit"
+
+  backend:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.run_backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Print toolchain versions
+        run: |
+          python --version
+          python -m pip --version
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run tests
+        run: python -m pytest -q
+
+  ci-result:
+    name: CI
+    needs: [detect-changes, mobile, backend]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Evaluate suite results
+        env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          MOBILE_RESULT: ${{ needs.mobile.result }}
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          RUN_MOBILE: ${{ needs.detect-changes.outputs.run_mobile }}
+          RUN_BACKEND: ${{ needs.detect-changes.outputs.run_backend }}
+          CHANGE_REASON: ${{ needs.detect-changes.outputs.reason }}
+        run: |
+          node - <<'EOF'
+          import('node:fs').then(({ appendFileSync }) => {
+            const detectResult = process.env.DETECT_RESULT || 'unknown';
+            const mobileResult = process.env.MOBILE_RESULT || 'unknown';
+            const backendResult = process.env.BACKEND_RESULT || 'unknown';
+            const runMobileRaw = process.env.RUN_MOBILE || '';
+            const runBackendRaw = process.env.RUN_BACKEND || '';
+            const reason = process.env.CHANGE_REASON || 'unknown';
+
+            const detectOk = detectResult === 'success';
+            const mobileOk =
+              runMobileRaw === 'true'
+                ? mobileResult === 'success'
+                : runMobileRaw === 'false' && mobileResult === 'skipped';
+            const backendOk =
+              runBackendRaw === 'true'
+                ? backendResult === 'success'
+                : runBackendRaw === 'false' && backendResult === 'skipped';
+
+            const lines = [
+              '## CI Summary',
+              '',
+              `- Change routing reason: \`${reason}\``,
+              '',
+              '| Job | Selected | Outcome |',
+              '|---|---|---|',
+              `| \`detect-changes\` | \`true\` | \`${detectResult}\` |`,
+              `| \`mobile\` | \`${runMobileRaw || 'unknown'}\` | \`${mobileResult}\` |`,
+              `| \`backend\` | \`${runBackendRaw || 'unknown'}\` | \`${backendResult}\` |`,
+              '',
+              '### Local Verification Commands',
+              '- Mobile: `cd mobile && dart pub get --enforce-lockfile && dart format --output=none --set-exit-if-changed . && flutter analyze --no-pub --fatal-infos --fatal-warnings && flutter test --no-pub`',
+              '- Backend: `cd backend && python -m pip install -r requirements.txt && python -m pytest -q`',
+            ];
+
+            const text = lines.join('\n') + '\n';
+            console.log(text);
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY, text, 'utf8');
+            }
+
+            if (!detectOk || !mobileOk || !backendOk) {
+              console.error(
+                `CI gate failed (detectOk=${detectOk}, mobileOk=${mobileOk}, backendOk=${backendOk}).`,
+              );
+              process.exit(1);
+            }
+          });
+          EOF

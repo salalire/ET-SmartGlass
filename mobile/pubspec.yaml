@@ -26,6 +26,12 @@ dependencies:
 
   # Smartphone camera and gallery picking
   image_picker: ^1.1.2
+  material_ui: ^1.14.0
+  # Phone speech recognition, GPS and BLE
+  speech_to_text: ^7.5.0
+  geolocator: ^14.2.0
+  flutter_reactive_ble: ^5.6.0
+  permission_handler: ^13.1.1
 
 dev_dependencies:
   flutter_test:

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:et_smartglass/core/services/api_service.dart';
@@ -22,7 +22,9 @@ class _HealthAdapter implements HttpClientAdapter {
     return ResponseBody.fromString(
       jsonEncode(body),
       statusCode,
-      headers: {Headers.contentTypeHeader: ['application/json']},
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
     );
   }
 
@@ -35,14 +37,38 @@ void main() {
     final router = GoRouter(
       initialLocation: '/',
       routes: [
-        GoRoute(path: '/', builder: (_, __) => HomeScreen(apiService: apiService)),
-        GoRoute(path: '/describe', builder: (_, __) => const Scaffold(body: Text('Describe'))),
-        GoRoute(path: '/ask', builder: (_, __) => const Scaffold(body: Text('Ask'))),
-        GoRoute(path: '/read', builder: (_, __) => const Scaffold(body: Text('Read'))),
-        GoRoute(path: '/navigation', builder: (_, __) => const Scaffold(body: Text('Navigate'))),
-        GoRoute(path: '/camera', builder: (_, __) => const Scaffold(body: Text('Camera'))),
-        GoRoute(path: '/bluetooth', builder: (_, __) => const Scaffold(body: Text('Bluetooth'))),
-        GoRoute(path: '/settings', builder: (_, __) => const Scaffold(body: Text('Settings'))),
+        GoRoute(
+          path: '/',
+          builder: (_, _) => HomeScreen(apiService: apiService),
+        ),
+        GoRoute(
+          path: '/describe',
+          builder: (_, _) => const Scaffold(body: Text('Describe')),
+        ),
+        GoRoute(
+          path: '/ask',
+          builder: (_, _) => const Scaffold(body: Text('Ask')),
+        ),
+        GoRoute(
+          path: '/read',
+          builder: (_, _) => const Scaffold(body: Text('Read')),
+        ),
+        GoRoute(
+          path: '/navigation',
+          builder: (_, _) => const Scaffold(body: Text('Navigate')),
+        ),
+        GoRoute(
+          path: '/camera',
+          builder: (_, _) => const Scaffold(body: Text('Camera')),
+        ),
+        GoRoute(
+          path: '/bluetooth',
+          builder: (_, _) => const Scaffold(body: Text('Bluetooth')),
+        ),
+        GoRoute(
+          path: '/settings',
+          builder: (_, _) => const Scaffold(body: Text('Settings')),
+        ),
       ],
     );
     return MaterialApp.router(routerConfig: router);
@@ -92,7 +118,9 @@ void main() {
     expect(find.byIcon(Icons.camera_alt), findsOneWidget);
   });
 
-  testWidgets('home screen checks backend health and updates status', (tester) async {
+  testWidgets('home screen checks backend health and updates status', (
+    tester,
+  ) async {
     final mockApi = ApiService(baseUrl: 'http://test.local');
     mockApi.dio.httpClientAdapter = _HealthAdapter(
       statusCode: 200,
@@ -116,19 +144,22 @@ void main() {
     );
   });
 
-  testWidgets('home screen does not overflow on compact screen with large text scale', (tester) async {
-    tester.view.physicalSize = const Size(320, 480);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'home screen does not overflow on compact screen with large text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 480);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      MediaQuery(
-        data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
-        child: buildHome(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  });
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: buildHome(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

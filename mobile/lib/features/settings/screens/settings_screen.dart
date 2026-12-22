@@ -1,16 +1,19 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:et_smartglass/core/constants/app_constants.dart';
 import 'package:et_smartglass/core/services/database_service.dart';
-import 'package:et_smartglass/core/services/tts_service.dart';
+import 'package:et_smartglass/features/settings/screens/device_settings_screen.dart';
+import 'package:et_smartglass/features/settings/services/device_runtime.dart';
 
 class SettingsScreen extends StatefulWidget {
   final DatabaseService? databaseService;
   final ValueNotifier<bool>? highContrastNotifier;
+  final DeviceRuntime? deviceRuntime;
 
   const SettingsScreen({
     super.key,
     this.databaseService,
     this.highContrastNotifier,
+    this.deviceRuntime,
   });
 
   @override
@@ -65,22 +68,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _saveHistory.toString(),
     );
     widget.highContrastNotifier?.value = _highContrast;
-    // Apply TTS changes immediately and confirm with voice
-    await TtsService.instance.setSpeed(_ttsSpeed);
-    await TtsService.instance.setPitch(_ttsPitch);
-    await TtsService.instance.speak('Settings saved.');
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Settings saved.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Settings saved.')));
   }
 
   Future<void> _clearHistory() async {
     await _db.clearHistory();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('History cleared.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('History cleared.')));
   }
 
   @override
@@ -143,7 +142,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label:
                   'High contrast mode toggle. Currently ${_highContrast ? "on" : "off"}',
               child: SwitchListTile(
-                title: const Text('High Contrast', style: TextStyle(fontSize: 18)),
+                title: const Text(
+                  'High Contrast',
+                  style: TextStyle(fontSize: 18),
+                ),
                 subtitle: const Text('Use maximum contrast colors and borders'),
                 value: _highContrast,
                 onChanged: (v) => setState(() => _highContrast = v),
@@ -154,14 +156,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label:
                   'Save history toggle. Currently ${_saveHistory ? "on" : "off"}',
               child: SwitchListTile(
-                title: const Text('Save History', style: TextStyle(fontSize: 18)),
-                subtitle: const Text('Store recent descriptions and readings locally'),
+                title: const Text(
+                  'Save History',
+                  style: TextStyle(fontSize: 18),
+                ),
+                subtitle: const Text(
+                  'Store recent descriptions and readings locally',
+                ),
                 value: _saveHistory,
                 onChanged: (v) => setState(() => _saveHistory = v),
               ),
             ),
             const SizedBox(height: 24),
-            ElevatedButton(onPressed: _save, child: const Text('Save Settings')),
+            if (widget.deviceRuntime case final runtime?) ...[
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => DeviceSettingsScreen(runtime: runtime),
+                  ),
+                ),
+                child: const Text('Device integration'),
+              ),
+              const SizedBox(height: 12),
+            ],
+            ElevatedButton(
+              onPressed: _save,
+              child: const Text('Save Settings'),
+            ),
             const SizedBox(height: 12),
             OutlinedButton(
               onPressed: _clearHistory,

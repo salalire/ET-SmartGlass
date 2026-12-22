@@ -60,7 +60,8 @@ ApiClientException _mapBadResponse(Response<dynamic>? response) {
     try {
       final parsed = ApiErrorResponse.fromJson(data);
       final retryAfter =
-          retryAfterHeader ?? _extractRetryAfterFromDetails(parsed.error.details);
+          retryAfterHeader ??
+          _extractRetryAfterFromDetails(parsed.error.details);
       return ApiClientException(
         code: parsed.error.code,
         userMessage: _friendlyMessageForCode(
@@ -132,10 +133,7 @@ String _friendlyMessageForCode(
   }
 }
 
-ApiClientException _mapByStatusCode(
-  int? statusCode, {
-  int? retryAfterHeader,
-}) {
+ApiClientException _mapByStatusCode(int? statusCode, {int? retryAfterHeader}) {
   switch (statusCode) {
     case 400:
       return const ApiClientException(
@@ -146,7 +144,8 @@ ApiClientException _mapByStatusCode(
     case 413:
       return const ApiClientException(
         code: 'IMAGE_TOO_LARGE',
-        userMessage: 'Image is too large (maximum 5 MB). Please choose a smaller image.',
+        userMessage:
+            'Image is too large (maximum 5 MB). Please choose a smaller image.',
         statusCode: 413,
       );
     case 415:
@@ -168,13 +167,15 @@ ApiClientException _mapByStatusCode(
     case 503:
       return const ApiClientException(
         code: 'AI_PROVIDER_UNAVAILABLE',
-        userMessage: 'The AI assistant is temporarily unavailable. Please try again shortly.',
+        userMessage:
+            'The AI assistant is temporarily unavailable. Please try again shortly.',
         statusCode: 503,
       );
     case 504:
       return const ApiClientException(
         code: 'REQUEST_TIMEOUT',
-        userMessage: 'The AI service timed out processing your image. Please try again.',
+        userMessage:
+            'The AI service timed out processing your image. Please try again.',
         statusCode: 504,
       );
     default:

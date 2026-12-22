@@ -20,7 +20,8 @@ class DatabaseService {
 
   Future<Database> _initDatabase() async {
     final String dbPath =
-        _dbPathOverride ?? p.join(await getDatabasesPath(), AppConstants.dbName);
+        _dbPathOverride ??
+        p.join(await getDatabasesPath(), AppConstants.dbName);
     return openDatabase(
       dbPath,
       version: AppConstants.dbVersion,
@@ -117,7 +118,11 @@ class DatabaseService {
 
   Future<void> deleteHistory(int id) async {
     final db = await database;
-    await db.delete(AppConstants.tableHistory, where: 'id = ?', whereArgs: [id]);
+    await db.delete(
+      AppConstants.tableHistory,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<void> clearHistory() async {
@@ -146,11 +151,10 @@ class DatabaseService {
 
   Future<void> setPreference(String key, String value) async {
     final db = await database;
-    await db.insert(
-      AppConstants.tablePreferences,
-      {'key': key, 'value': value},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert(AppConstants.tablePreferences, {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> close() async {

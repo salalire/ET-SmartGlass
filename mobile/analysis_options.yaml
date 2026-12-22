@@ -18,12 +18,6 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
-  errors:
-    # Flutter 3.50 incorrectly flags package:flutter/material.dart as deprecated.
-    # This is a known analyzer false positive — material.dart remains correct.
-    deprecated_member_use: ignore
-    unnecessary_underscores: ignore
-    unnecessary_import: ignore
 
 linter:
   # The lint rules applied to this project can be customized in the

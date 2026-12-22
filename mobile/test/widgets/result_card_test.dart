@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:et_smartglass/widgets/result_card.dart';
 
@@ -12,7 +12,9 @@ void main() {
   }
 
   testWidgets('shows result text for describe type', (tester) async {
-    await tester.pumpWidget(buildCard(text: 'A busy street with people walking.', type: 'describe'));
+    await tester.pumpWidget(
+      buildCard(text: 'A busy street with people walking.', type: 'describe'),
+    );
     expect(find.text('A busy street with people walking.'), findsOneWidget);
     expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
   });
@@ -24,7 +26,9 @@ void main() {
   });
 
   testWidgets('shows error icon for error type', (tester) async {
-    await tester.pumpWidget(buildCard(text: 'Connection timed out.', type: 'error'));
+    await tester.pumpWidget(
+      buildCard(text: 'Connection timed out.', type: 'error'),
+    );
     expect(find.text('Connection timed out.'), findsOneWidget);
     expect(find.byIcon(Icons.error_outline), findsOneWidget);
   });

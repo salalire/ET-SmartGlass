@@ -18,10 +18,10 @@ class ApiResult<T> {
   bool get isSuccess => error == null && data != null;
 
   const ApiResult.success(this.data)
-      : error = null,
-        errorCode = null,
-        retryAfterSeconds = null,
-        requestId = null;
+    : error = null,
+      errorCode = null,
+      retryAfterSeconds = null,
+      requestId = null;
 
   const ApiResult.failure(
     this.error, {
@@ -48,7 +48,9 @@ class ApiService {
     Dio? dio,
     String baseUrl = AppConstants.backendBaseUrl,
     bool enableMockAi = AppConstants.useMockAi,
-  }) : dio = dio ?? _createDefaultDio(baseUrl: baseUrl, enableMockAi: enableMockAi);
+  }) : dio =
+           dio ??
+           _createDefaultDio(baseUrl: baseUrl, enableMockAi: enableMockAi);
 
   static final ApiService instance = ApiService();
 
@@ -59,9 +61,13 @@ class ApiService {
     final client = Dio(
       BaseOptions(
         baseUrl: baseUrl,
-        connectTimeout: const Duration(milliseconds: AppConstants.connectTimeoutMs),
+        connectTimeout: const Duration(
+          milliseconds: AppConstants.connectTimeoutMs,
+        ),
         sendTimeout: const Duration(milliseconds: AppConstants.sendTimeoutMs),
-        receiveTimeout: const Duration(milliseconds: AppConstants.receiveTimeoutMs),
+        receiveTimeout: const Duration(
+          milliseconds: AppConstants.receiveTimeoutMs,
+        ),
         headers: const {'Accept': 'application/json'},
       ),
     );
@@ -232,7 +238,10 @@ class _SafeLoggingInterceptor extends Interceptor {
   }
 
   @override
-  void onResponse(Response<dynamic> response, ResponseInterceptorHandler handler) {
+  void onResponse(
+    Response<dynamic> response,
+    ResponseInterceptorHandler handler,
+  ) {
     final reqId = response.headers.value('x-request-id');
     debugPrint(
       '[API] <- ${response.statusCode} ${response.requestOptions.path}'

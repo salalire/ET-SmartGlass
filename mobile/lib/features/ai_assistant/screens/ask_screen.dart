@@ -1,24 +1,34 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:et_smartglass/core/constants/app_constants.dart';
 import 'package:et_smartglass/core/services/api_service.dart';
 import 'package:et_smartglass/core/services/database_service.dart';
-import 'package:et_smartglass/core/services/tts_service.dart';
+import 'package:et_smartglass/core/services/integration_interfaces.dart';
+import 'package:et_smartglass/features/camera/services/glasses_capture.dart';
 import 'package:et_smartglass/core/utils/image_utils.dart';
 import 'package:et_smartglass/widgets/image_source_dialog.dart';
 import 'package:et_smartglass/widgets/result_card.dart';
+import 'package:et_smartglass/features/voice/widgets/result_speech_actions.dart';
+import 'package:et_smartglass/features/voice/services/speech_input_service.dart';
 
 class AskScreen extends StatefulWidget {
   final ApiService? apiService;
   final DatabaseService? databaseService;
+  final CameraImageSource? glassesCamera;
+  final VoiceFeedbackPort? voiceFeedback;
+  final ManagedVoiceInput? voiceInput;
   final Future<File?> Function(ImageSource)? imagePicker;
 
   const AskScreen({
     super.key,
     this.apiService,
     this.databaseService,
+    this.glassesCamera,
+    this.voiceFeedback,
+    this.voiceInput,
     this.imagePicker,
   });
 
@@ -31,9 +41,13 @@ class _AskScreenState extends State<AskScreen> {
   DatabaseService get _db => widget.databaseService ?? DatabaseService.instance;
 
   ValidatedImageFile? _validatedImage;
+  File? _ownedGlassesImage;
   String? _result;
   String? _error;
   bool _loading = false;
+  bool _dictating = false;
+  int _dictationGeneration = 0;
+  bool _capturingGlasses = false;
   CancelToken? _cancelToken;
   DateTime? _cooldownUntil;
   String? _lastAskedQuestion;
@@ -52,6 +66,8 @@ class _AskScreenState extends State<AskScreen> {
 
   @override
   void dispose() {
+    if (_dictating) unawaited(widget.voiceInput?.cancel());
+    unawaited(releaseGlassesImage(widget.glassesCamera, _ownedGlassesImage));
     _cancelToken?.cancel('Screen disposed');
     _questionController.removeListener(_onQuestionChanged);
     _questionController.dispose();
@@ -63,7 +79,8 @@ class _AskScreenState extends State<AskScreen> {
     return _validatedImage != null &&
         trimmed.isNotEmpty &&
         trimmed.length <= AppConstants.maxQuestionLength &&
-        !_loading;
+        !_loading &&
+        !_dictating;
   }
 
   Future<void> _pickImage(ImageSource source) async {
@@ -71,25 +88,92 @@ class _AskScreenState extends State<AskScreen> {
     final File? file = picker != null
         ? await picker(source)
         : (source == ImageSource.camera
-            ? await ImageUtils.pickFromCamera()
-            : await ImageUtils.pickFromGallery());
+              ? await ImageUtils.pickFromCamera()
+              : await ImageUtils.pickFromGallery());
 
-    if (!mounted || file == null) return;
+    await _useImage(file);
+  }
+
+  Future<void> _captureGlasses() async {
+    final camera = widget.glassesCamera;
+    if (camera == null || _capturingGlasses || _loading) return;
+    unawaited(releaseGlassesImage(camera, _ownedGlassesImage));
+    _ownedGlassesImage = null;
+    setState(() {
+      _capturingGlasses = true;
+      _validatedImage = null;
+      _error = null;
+      _result = null;
+    });
+    try {
+      final file = await captureGlassesImage(camera, (message) {
+        if (mounted) setState(() => _error = message);
+      });
+      await _useImage(file, fromGlasses: camera);
+    } finally {
+      if (mounted) setState(() => _capturingGlasses = false);
+    }
+  }
+
+  Future<void> _useImage(File? file, {CameraImageSource? fromGlasses}) async {
+    if (file == null) return;
+    if (!mounted) {
+      await releaseGlassesImage(fromGlasses, file);
+      return;
+    }
 
     final validation = await ImageUtils.validateImageFile(file);
-    if (!mounted) return;
-
-    if (!validation.isValid) {
+    if (!mounted || !validation.isValid) {
+      unawaited(releaseGlassesImage(fromGlasses, file));
+      if (!mounted) return;
       setState(() => _error = validation.error);
       return;
     }
 
+    unawaited(releaseGlassesImage(widget.glassesCamera, _ownedGlassesImage));
+    _ownedGlassesImage = fromGlasses == null ? null : file;
     setState(() {
       _validatedImage = validation.image;
       _result = null;
       _error = null;
       _cooldownUntil = null;
     });
+  }
+
+  Future<void> _dictateQuestion() async {
+    final input = widget.voiceInput;
+    if (input == null || _loading) return;
+    final attempt = ++_dictationGeneration;
+    if (_dictating) {
+      await input.cancel();
+      if (mounted && attempt == _dictationGeneration) {
+        setState(() => _dictating = false);
+      }
+      return;
+    }
+    setState(() {
+      _dictating = true;
+      _error = null;
+    });
+    try {
+      await widget.voiceFeedback?.stop();
+      if (!mounted || attempt != _dictationGeneration) return;
+      final text = await input.listenForQuestion();
+      if (mounted &&
+          attempt == _dictationGeneration &&
+          text != null &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        _questionController.text = text;
+      }
+    } on VoiceInputException catch (error) {
+      if (mounted && attempt == _dictationGeneration) {
+        setState(() => _error = error.message);
+      }
+    } finally {
+      if (mounted && attempt == _dictationGeneration) {
+        setState(() => _dictating = false);
+      }
+    }
   }
 
   Future<void> _ask() async {
@@ -116,7 +200,8 @@ class _AskScreenState extends State<AskScreen> {
         _lastImagePath == image.file.path) {
       final remaining = _cooldownUntil!.difference(now).inSeconds + 1;
       setState(() {
-        _error = 'Please wait ${remaining}s before asking the same question again.';
+        _error =
+            'Please wait ${remaining}s before asking the same question again.';
       });
       return;
     }
@@ -146,6 +231,9 @@ class _AskScreenState extends State<AskScreen> {
         result: answer,
       );
       if (!mounted) return;
+      if (!MediaQuery.accessibleNavigationOf(context)) {
+        unawaited(widget.voiceFeedback?.speak(answer));
+      }
       setState(() {
         _result = answer;
         _loading = false;
@@ -156,8 +244,6 @@ class _AskScreenState extends State<AskScreen> {
           const Duration(seconds: AppConstants.duplicateCooldownSeconds),
         );
       });
-      // Automatically speak the answer
-      await TtsService.instance.speak(answer);
     } else {
       final retrySeconds = result.retryAfterSeconds;
       setState(() {
@@ -207,20 +293,35 @@ class _AskScreenState extends State<AskScreen> {
                 button: true,
                 label: 'Choose image source',
                 child: ElevatedButton.icon(
-                  onPressed: _loading
+                  onPressed: _loading || _capturingGlasses
                       ? null
                       : () async {
                           final source = await showImageSourceDialog(context);
                           if (source != null) await _pickImage(source);
                         },
                   icon: const Icon(Icons.add_a_photo),
-                  label: Text(imageFile == null ? 'Select Image' : 'Change Image'),
+                  label: Text(
+                    imageFile == null ? 'Select Image' : 'Change Image',
+                  ),
                 ),
               ),
+              if (widget.glassesCamera != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _loading || _capturingGlasses
+                      ? null
+                      : _captureGlasses,
+                  icon: const Icon(Icons.camera_alt_outlined),
+                  label: Text(
+                    _capturingGlasses ? 'Capturing…' : 'Capture from glasses',
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               Semantics(
                 label: 'Question text field',
-                hint: 'Type your question about the image here (up to 500 characters)',
+                hint:
+                    'Type your question about the image here (up to 500 characters)',
                 child: TextField(
                   controller: _questionController,
                   enabled: !_loading,
@@ -239,6 +340,14 @@ class _AskScreenState extends State<AskScreen> {
                   textInputAction: TextInputAction.done,
                 ),
               ),
+              if (widget.voiceInput != null)
+                TextButton.icon(
+                  onPressed: _loading ? null : _dictateQuestion,
+                  icon: const Icon(Icons.mic),
+                  label: Text(
+                    _dictating ? 'Cancel listening' : 'Dictate question',
+                  ),
+                ),
               const SizedBox(height: 16),
               Semantics(
                 button: true,
@@ -264,18 +373,11 @@ class _AskScreenState extends State<AskScreen> {
               ],
               const SizedBox(height: 24),
               if (_result != null) ResultCard(text: _result!, type: 'ask'),
-              if (_result != null) ...[
-                const SizedBox(height: 12),
-                Semantics(
-                  button: true,
-                  label: 'Speak the answer aloud',
-                  child: OutlinedButton.icon(
-                    onPressed: () => TtsService.instance.speak(_result!),
-                    icon: const Icon(Icons.volume_up),
-                    label: const Text('Speak'),
-                  ),
+              if (_result != null && widget.voiceFeedback != null)
+                ResultSpeechActions(
+                  voice: widget.voiceFeedback!,
+                  text: _result!,
                 ),
-              ],
               if (_error != null) ResultCard(text: _error!, type: 'error'),
             ],
           ),

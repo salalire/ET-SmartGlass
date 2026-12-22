@@ -67,25 +67,28 @@ void main() {
       expect(history.first['result'], 'Second');
     });
 
-    test('insertHistoryIfEnabled skips saving when save_history is false and keeps existing rows', () async {
-      await dbService.insertHistoryIfEnabled(
-        type: 'describe',
-        result: 'Existing saved entry',
-      );
-      await dbService.setPreference(AppConstants.prefSaveHistory, 'false');
+    test(
+      'insertHistoryIfEnabled skips saving when save_history is false and keeps existing rows',
+      () async {
+        await dbService.insertHistoryIfEnabled(
+          type: 'describe',
+          result: 'Existing saved entry',
+        );
+        await dbService.setPreference(AppConstants.prefSaveHistory, 'false');
 
-      final skippedId = await dbService.insertHistoryIfEnabled(
-        type: 'ask',
-        input: 'Should not save',
-        result: 'Ignored answer',
-      );
+        final skippedId = await dbService.insertHistoryIfEnabled(
+          type: 'ask',
+          input: 'Should not save',
+          result: 'Ignored answer',
+        );
 
-      expect(skippedId, isNull);
-      final history = await dbService.getHistory();
-      expect(history.length, 1);
-      expect(history.first['result'], 'Existing saved entry');
-      expect(history.first['image_path'], isNull);
-    });
+        expect(skippedId, isNull);
+        final history = await dbService.getHistory();
+        expect(history.length, 1);
+        expect(history.first['result'], 'Existing saved entry');
+        expect(history.first['image_path'], isNull);
+      },
+    );
   });
 
   group('DatabaseService — preferences', () {
@@ -95,13 +98,16 @@ void main() {
       expect(await dbService.isHighContrastEnabled(), isFalse);
     });
 
-    test('updates and reads back preferences including high_contrast', () async {
-      await dbService.setPreference('tts_speed', '0.8');
-      await dbService.setPreference(AppConstants.prefHighContrast, 'true');
-      final speed = await dbService.getPreference('tts_speed');
-      expect(speed, '0.8');
-      expect(await dbService.isHighContrastEnabled(), isTrue);
-    });
+    test(
+      'updates and reads back preferences including high_contrast',
+      () async {
+        await dbService.setPreference('tts_speed', '0.8');
+        await dbService.setPreference(AppConstants.prefHighContrast, 'true');
+        final speed = await dbService.getPreference('tts_speed');
+        expect(speed, '0.8');
+        expect(await dbService.isHighContrastEnabled(), isTrue);
+      },
+    );
 
     test('returns null for unknown preference key', () async {
       final val = await dbService.getPreference('nonexistent_key');
