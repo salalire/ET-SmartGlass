@@ -1,5 +1,6 @@
 """Reusable in-memory image upload validation service."""
 
+import asyncio
 import struct
 import zlib
 from dataclasses import dataclass
@@ -230,7 +231,8 @@ class ImageValidator:
         if total_bytes == 0:
             raise MissingImageError()
 
-        content = b"".join(chunks)
+        content = chunks[0] if len(chunks) == 1 else b"".join(chunks)
+        chunks.clear()
         detected_type = _detect_signature(content)
         if detected_type is None or detected_type != declared_type:
             raise UnsupportedImageFormatError(
@@ -242,7 +244,12 @@ class ImageValidator:
             raise UnsupportedImageFormatError(
                 details={"allowed_mime_types": sorted(self._allowed_types)}
             )
-        validator_fn(content)
+        # Only PNG structural scans perform O(size) CRC32 hashing; JPEG/WebP scans
+        # are <0.05ms even at 4.5 MB, so offloading them only adds thread latency.
+        if detected_type == "image/png" and total_bytes >= 1024 * 1024:
+            await asyncio.to_thread(validator_fn, content)
+        else:
+            validator_fn(content)
 
         return ValidatedImage(
             content=content,

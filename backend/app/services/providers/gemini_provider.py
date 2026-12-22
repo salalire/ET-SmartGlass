@@ -1,7 +1,10 @@
 """Google Gemini Developer API provider implementing VisionAIProvider."""
 
+import asyncio
 import base64
+import json
 import logging
+import time
 from typing import Any, Literal
 
 import httpx
@@ -13,6 +16,8 @@ from app.services.ai_service import VisionAIProvider
 from app.services.image_validation import ValidatedImage
 
 logger = logging.getLogger("et_smartglass.providers.gemini")
+
+_JSON_OFFLOAD_MIN_BYTES = 1024 * 1024
 
 _BASE_SYSTEM_INSTRUCTION = (
     "You are an assistive smart-glasses vision assistant for a person with "
@@ -138,19 +143,39 @@ class GeminiVisionAIProvider(VisionAIProvider):
             "generationConfig": generation_config,
         }
 
+    def _encode_payload_bytes(self, *, image: ValidatedImage, prompt: str) -> bytes:
+        """Build compact UTF-8 JSON bytes for the Gemini generateContent request."""
+        payload = self._build_request_payload(image=image, prompt=prompt)
+        return json.dumps(
+            payload,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+
     async def _generate_content(self, *, image: ValidatedImage, prompt: str) -> str:
         """Send a generateContent request and normalize errors/output safely."""
         headers = {
             "x-goog-api-key": self._api_key.get_secret_value(),
             "Content-Type": "application/json",
         }
-        payload = self._build_request_payload(image=image, prompt=prompt)
+        encode_started = time.perf_counter()
+        if image.size_bytes >= _JSON_OFFLOAD_MIN_BYTES:
+            payload_bytes = await asyncio.to_thread(
+                self._encode_payload_bytes,
+                image=image,
+                prompt=prompt,
+            )
+        else:
+            payload_bytes = self._encode_payload_bytes(image=image, prompt=prompt)
+        encode_ms = int((time.perf_counter() - encode_started) * 1000)
 
+        upstream_started = time.perf_counter()
         try:
             response = await self._http_client.post(
                 self.endpoint_url,
                 headers=headers,
-                json=payload,
+                content=payload_bytes,
             )
         except httpx.TimeoutException as exc:
             logger.warning("Gemini API request timed out model=%s", self._model)
@@ -162,10 +187,19 @@ class GeminiVisionAIProvider(VisionAIProvider):
                 type(exc).__name__,
             )
             raise AIProviderUnavailableError() from exc
+        upstream_ms = int((time.perf_counter() - upstream_started) * 1000)
 
         if response.status_code != 200:
             self._handle_error_status(response)
 
+        logger.info(
+            "Gemini request completed model=%s status=%d encode_ms=%d upstream_ms=%d payload_bytes=%d",
+            self._model,
+            response.status_code,
+            encode_ms,
+            upstream_ms,
+            len(payload_bytes),
+        )
         return self._extract_response_text(response)
 
     def _handle_error_status(self, response: httpx.Response) -> None:
