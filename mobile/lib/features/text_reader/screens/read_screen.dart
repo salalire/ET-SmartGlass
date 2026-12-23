@@ -10,6 +10,7 @@ import 'package:et_smartglass/core/utils/image_utils.dart';
 import 'package:et_smartglass/models/ai_responses.dart';
 import 'package:et_smartglass/widgets/image_source_dialog.dart';
 import 'package:et_smartglass/widgets/result_card.dart';
+import 'package:et_smartglass/widgets/screen_header.dart';
 import 'package:et_smartglass/features/voice/widgets/result_speech_actions.dart';
 
 class ReadScreen extends StatefulWidget {
@@ -178,6 +179,7 @@ class _ReadScreenState extends State<ReadScreen> {
   @override
   Widget build(BuildContext context) {
     final imageFile = _validatedImage?.file;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Read')),
@@ -187,52 +189,114 @@ class _ReadScreenState extends State<ReadScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                label:
-                    'Text reading feature. Take a photo of text to have it read aloud.',
-                child: Text(
-                  'Point the camera at any text — signs, menus, labels — and extract it offline (Latin script supported).',
-                  style: Theme.of(context).textTheme.bodyLarge,
-                  textAlign: TextAlign.center,
-                ),
+              // Header
+              const ScreenHeader(
+                icon: Icons.text_fields,
+                title: 'Read Text',
+                subtitle: 'Offline OCR — works without internet',
+                color: Color(0xFF6A1B9A),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
+
+              // Image preview or placeholder
               if (imageFile != null) ...[
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.file(imageFile, height: 220, fit: BoxFit.cover),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(
+                    children: [
+                      Image.file(imageFile, height: 220,
+                          width: double.infinity, fit: BoxFit.cover),
+                      Positioned(
+                        top: 8, right: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.check_circle,
+                                  color: Colors.green, size: 14),
+                              SizedBox(width: 4),
+                              Text('Image ready',
+                                  style: TextStyle(
+                                      color: Colors.white, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ] else ...[
+                Container(
+                  height: 160,
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                        color: colors.onSurface.withValues(alpha: 0.2)),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.document_scanner_outlined,
+                          size: 48,
+                          color: colors.onSurface.withValues(alpha: 0.4)),
+                      const SizedBox(height: 8),
+                      Text('Point camera at any text',
+                          style: TextStyle(
+                              color: colors.onSurface.withValues(alpha: 0.5),
+                              fontSize: 16)),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
               ],
-              Semantics(
-                button: true,
-                label: 'Choose image source',
-                child: ElevatedButton.icon(
-                  onPressed: _loading || _capturingGlasses
-                      ? null
-                      : () async {
-                          final source = await showImageSourceDialog(context);
-                          if (source != null) await _pickImage(source);
-                        },
-                  icon: const Icon(Icons.add_a_photo),
-                  label: Text(
-                    imageFile == null ? 'Select Image' : 'Change Image',
+
+              // Image source buttons
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: 'Choose image source',
+                      child: ElevatedButton.icon(
+                        onPressed: _loading || _capturingGlasses
+                            ? null
+                            : () async {
+                                final source =
+                                    await showImageSourceDialog(context);
+                                if (source != null) await _pickImage(source);
+                              },
+                        icon: const Icon(Icons.add_a_photo),
+                        label: Text(
+                            imageFile == null ? 'Select Image' : 'Change'),
+                      ),
+                    ),
                   ),
-                ),
+                  if (widget.glassesCamera != null) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _loading || _capturingGlasses
+                            ? null
+                            : _captureGlasses,
+                        icon: const Icon(Icons.camera_alt_outlined),
+                        label: Text(
+                            _capturingGlasses ? 'Capturing…' : 'Glasses'),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              if (widget.glassesCamera != null) ...[
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: _loading || _capturingGlasses
-                      ? null
-                      : _captureGlasses,
-                  icon: const Icon(Icons.camera_alt_outlined),
-                  label: Text(
-                    _capturingGlasses ? 'Capturing…' : 'Capture from glasses',
-                  ),
-                ),
-              ],
               const SizedBox(height: 12),
+
+              // Read button
               Semantics(
                 button: true,
                 label: 'Extract and read text from the image',
@@ -240,24 +304,29 @@ class _ReadScreenState extends State<ReadScreen> {
                   onPressed: (imageFile != null && !_loading)
                       ? _recognizeText
                       : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF6A1B9A),
+                    foregroundColor: Colors.white,
+                  ),
                   icon: _loading
                       ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.text_fields),
+                          width: 20, height: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.document_scanner),
                   label: Text(_loading ? 'Reading…' : 'Read Text'),
                 ),
               ),
               const SizedBox(height: 24),
-              if (_extractedText != null)
+
+              // Result
+              if (_extractedText != null) ...[
                 ResultCard(text: _extractedText!, type: 'read'),
-              if (_extractedText != null && widget.voiceFeedback != null)
-                ResultSpeechActions(
-                  voice: widget.voiceFeedback!,
-                  text: _extractedText!,
-                ),
+                const SizedBox(height: 8),
+                if (widget.voiceFeedback != null)
+                  ResultSpeechActions(
+                      voice: widget.voiceFeedback!, text: _extractedText!),
+              ],
               if (_error != null) ResultCard(text: _error!, type: 'error'),
             ],
           ),

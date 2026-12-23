@@ -10,33 +10,77 @@ class ResultCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
     final isError = type == 'error';
-    final color = isError
-        ? Theme.of(context).colorScheme.error.withValues(alpha: 0.15)
-        : Theme.of(context).colorScheme.primary.withValues(alpha: 0.1);
-    final borderColor = isError
-        ? Theme.of(context).colorScheme.error
-        : Theme.of(context).colorScheme.primary;
-    final icon = isError ? Icons.error_outline : Icons.check_circle_outline;
+
+    final Color accentColor = isError
+        ? colors.error
+        : type == 'describe'
+            ? const Color(0xFF1565C0)
+            : type == 'ask'
+                ? const Color(0xFF00897B)
+                : const Color(0xFF6A1B9A);
+
+    final IconData icon = isError
+        ? Icons.error_outline
+        : type == 'describe'
+            ? Icons.visibility
+            : type == 'ask'
+                ? Icons.question_answer
+                : Icons.text_fields;
+
+    final String label = isError ? 'Error' : 'Result';
 
     return Semantics(
-      label: isError ? 'Error: $text' : 'Result: $text',
+      label: '$label: $text',
       child: Container(
-        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: color,
-          border: Border.all(color: borderColor, width: 1.5),
-          borderRadius: BorderRadius.circular(12),
+          color: accentColor.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: accentColor.withValues(alpha: 0.4),
+            width: 1.5,
+          ),
         ),
-        child: Row(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: borderColor, size: 24),
-            const SizedBox(width: 12),
-            Expanded(
+            // Header bar
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: accentColor.withValues(alpha: 0.15),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(14),
+                  topRight: Radius.circular(14),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(icon, color: accentColor, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: accentColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Content
+            Padding(
+              padding: const EdgeInsets.all(16),
               child: SelectableText(
                 text,
-                style: const TextStyle(fontSize: 17, height: 1.5),
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  height: 1.6,
+                  color: colors.onSurface,
+                ),
               ),
             ),
           ],

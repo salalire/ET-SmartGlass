@@ -12,6 +12,7 @@ import 'package:et_smartglass/core/utils/image_utils.dart';
 import 'package:et_smartglass/models/ai_responses.dart';
 import 'package:et_smartglass/widgets/image_source_dialog.dart';
 import 'package:et_smartglass/widgets/result_card.dart';
+import 'package:et_smartglass/widgets/screen_header.dart';
 import 'package:et_smartglass/features/voice/widgets/result_speech_actions.dart';
 
 class DescribeScreen extends StatefulWidget {
@@ -179,6 +180,7 @@ class _DescribeScreenState extends State<DescribeScreen> {
   @override
   Widget build(BuildContext context) {
     final imageFile = _validatedImage?.file;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Describe')),
@@ -188,103 +190,187 @@ class _DescribeScreenState extends State<DescribeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                label:
-                    'Scene description feature. Take or select a photo to describe your surroundings.',
-                child: Text(
-                  'Point the camera at your surroundings and get an AI description.',
-                  style: Theme.of(context).textTheme.bodyLarge,
-                  textAlign: TextAlign.center,
-                ),
+              // Header
+              const ScreenHeader(
+                icon: Icons.visibility,
+                title: 'Describe Scene',
+                subtitle: 'AI-powered surroundings description',
+                color: Color(0xFF1565C0),
               ),
               const SizedBox(height: 20),
+
+              // Image preview
               if (imageFile != null) ...[
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.file(imageFile, height: 220, fit: BoxFit.cover),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(
+                    children: [
+                      Image.file(imageFile, height: 220,
+                          width: double.infinity, fit: BoxFit.cover),
+                      Positioned(
+                        top: 8, right: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.check_circle,
+                                  color: Colors.green, size: 14),
+                              SizedBox(width: 4),
+                              Text('Image ready',
+                                  style: TextStyle(
+                                      color: Colors.white, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ] else ...[
+                // Empty image placeholder
+                Container(
+                  height: 160,
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                        color: colors.onSurface.withValues(alpha: 0.2),
+                        style: BorderStyle.solid),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.add_photo_alternate_outlined,
+                          size: 48,
+                          color: colors.onSurface.withValues(alpha: 0.4)),
+                      const SizedBox(height: 8),
+                      Text('No image selected',
+                          style: TextStyle(
+                              color: colors.onSurface.withValues(alpha: 0.5),
+                              fontSize: 16)),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
               ],
-              Semantics(
-                button: true,
-                label: 'Choose image source',
-                child: ElevatedButton.icon(
-                  onPressed: _loading || _capturingGlasses
-                      ? null
-                      : () async {
-                          final source = await showImageSourceDialog(context);
-                          if (source != null) await _pickImage(source);
-                        },
-                  icon: const Icon(Icons.add_a_photo),
-                  label: Text(
-                    imageFile == null ? 'Select Image' : 'Change Image',
+
+              // Image source buttons
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: 'Choose image source',
+                      child: ElevatedButton.icon(
+                        onPressed: _loading || _capturingGlasses
+                            ? null
+                            : () async {
+                                final source =
+                                    await showImageSourceDialog(context);
+                                if (source != null) await _pickImage(source);
+                              },
+                        icon: const Icon(Icons.add_a_photo),
+                        label: Text(
+                            imageFile == null ? 'Select Image' : 'Change'),
+                      ),
+                    ),
                   ),
-                ),
+                  if (widget.glassesCamera != null) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _loading || _capturingGlasses
+                            ? null
+                            : _captureGlasses,
+                        icon: const Icon(Icons.camera_alt_outlined),
+                        label: Text(
+                            _capturingGlasses ? 'Capturing…' : 'Glasses'),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              if (widget.glassesCamera != null) ...[
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: _loading || _capturingGlasses
-                      ? null
-                      : _captureGlasses,
-                  icon: const Icon(Icons.camera_alt_outlined),
-                  label: Text(
-                    _capturingGlasses ? 'Capturing…' : 'Capture from glasses',
-                  ),
-                ),
-              ],
               const SizedBox(height: 16),
+
+              // Detail level selector
               Semantics(
                 label: 'Description detail level',
-                child: SegmentedButton<DescribeDetailLevel>(
-                  segments: DescribeDetailLevel.values
-                      .map(
-                        (level) => ButtonSegment<DescribeDetailLevel>(
-                          value: level,
-                          label: Text(level.label),
-                        ),
-                      )
-                      .toList(),
-                  selected: {_detailLevel},
-                  onSelectionChanged: _loading
-                      ? null
-                      : (selection) {
-                          setState(() => _detailLevel = selection.first);
-                        },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Detail Level',
+                        style: TextStyle(
+                            color: colors.onSurface.withValues(alpha: 0.7),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    SegmentedButton<DescribeDetailLevel>(
+                      segments: DescribeDetailLevel.values
+                          .map((level) => ButtonSegment<DescribeDetailLevel>(
+                                value: level,
+                                label: Text(level.label),
+                                icon: Icon(level == DescribeDetailLevel.concise
+                                    ? Icons.short_text
+                                    : Icons.subject),
+                              ))
+                          .toList(),
+                      selected: {_detailLevel},
+                      onSelectionChanged: _loading
+                          ? null
+                          : (selection) {
+                              setState(() => _detailLevel = selection.first);
+                            },
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
+
+              // Describe button
               Semantics(
                 button: true,
                 label: 'Describe the selected image',
                 child: ElevatedButton.icon(
-                  onPressed: (imageFile != null && !_loading)
-                      ? _describe
-                      : null,
+                  onPressed:
+                      (imageFile != null && !_loading) ? _describe : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1565C0),
+                    foregroundColor: Colors.white,
+                  ),
                   icon: _loading
                       ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                          width: 20, height: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.visibility),
-                  label: Text(_loading ? 'Describing…' : 'Describe'),
+                  label: Text(_loading ? 'Describing…' : 'Describe Scene'),
                 ),
               ),
               if (_loading) ...[
                 const SizedBox(height: 12),
-                OutlinedButton(
+                OutlinedButton.icon(
                   onPressed: _cancelRequest,
-                  child: const Text('Cancel Request'),
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: const Text('Cancel Request'),
                 ),
               ],
               const SizedBox(height: 24),
-              if (_result != null) ResultCard(text: _result!, type: 'describe'),
-              if (_result != null && widget.voiceFeedback != null)
-                ResultSpeechActions(
-                  voice: widget.voiceFeedback!,
-                  text: _result!,
-                ),
+
+              // Result
+              if (_result != null) ...[
+                ResultCard(text: _result!, type: 'describe'),
+                const SizedBox(height: 8),
+                if (widget.voiceFeedback != null)
+                  ResultSpeechActions(
+                      voice: widget.voiceFeedback!, text: _result!),
+              ],
               if (_error != null) ResultCard(text: _error!, type: 'error'),
             ],
           ),
