@@ -49,6 +49,10 @@ def get_request_id(request: Request | None = None) -> str:
     return generate_request_id()
 
 
+class _StreamLimitExceededError(Exception):
+    """Internal signal raised when a streamed body exceeds max allowed bytes."""
+
+
 class RequestBodySizeLimitMiddleware:
     """Pure ASGI guard rejecting oversized AI uploads before multipart parsing."""
 
@@ -90,14 +94,53 @@ class RequestBodySizeLimitMiddleware:
             )
             return
 
-        if content_length is not None and content_length > self._max_body_bytes:
-            logger.warning(
-                "Rejected oversized request via Content-Length=%d limit=%d request_id=%s",
-                content_length,
-                self._max_body_bytes,
-                get_request_id(),
-            )
-            await self._send_too_large(scope, receive, send)
+        if content_length is not None:
+            if content_length > self._max_body_bytes:
+                logger.warning(
+                    "Rejected oversized request via Content-Length=%d limit=%d request_id=%s",
+                    content_length,
+                    self._max_body_bytes,
+                    get_request_id(),
+                )
+                await self._send_too_large(scope, receive, send)
+                return
+
+            # Stream Content-Length requests directly without retaining an extra
+            # multi-MB deque buffer while still enforcing byte limits on receive.
+            bytes_received = 0
+            response_started = False
+            limit_exceeded = False
+
+            async def tracked_send(message: Message) -> None:
+                nonlocal response_started
+                if limit_exceeded:
+                    return
+                if message.get("type") == "http.response.start":
+                    response_started = True
+                await send(message)
+
+            async def guarded_receive() -> Message:
+                nonlocal bytes_received, limit_exceeded
+                message = await receive()
+                if message.get("type") == "http.request":
+                    bytes_received += len(message.get("body", b""))
+                    if bytes_received > self._max_body_bytes:
+                        limit_exceeded = True
+                        logger.warning(
+                            "Rejected oversized request exceeding declared Content-Length bytes=%d limit=%d request_id=%s",
+                            bytes_received,
+                            self._max_body_bytes,
+                            get_request_id(),
+                        )
+                        raise _StreamLimitExceededError()
+                return message
+
+            try:
+                await self.app(scope, guarded_receive, tracked_send)
+            except _StreamLimitExceededError:
+                pass
+            if limit_exceeded and not response_started:
+                await self._send_too_large(scope, receive, send)
             return
 
         buffered_messages: deque[Message] = deque()

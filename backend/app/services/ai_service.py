@@ -22,6 +22,7 @@ from app.services.rate_limiter import (
 )
 
 logger = logging.getLogger("et_smartglass.ai")
+_FINGERPRINT_OFFLOAD_MIN_BYTES = 1024 * 1024
 
 
 class VisionAIProvider(ABC):
@@ -84,6 +85,30 @@ class VisionAIService:
         self._timeout_seconds = timeout_seconds
         self._rate_limiter = rate_limiter
 
+    async def _compute_fingerprint(
+        self,
+        *,
+        operation: str,
+        image: ValidatedImage,
+        detail_or_question: str,
+        language: str,
+    ) -> str:
+        """Compute request SHA-256 fingerprint, offloading large buffers (GIL-free)."""
+        if image.size_bytes >= _FINGERPRINT_OFFLOAD_MIN_BYTES:
+            return await asyncio.to_thread(
+                build_request_fingerprint,
+                operation=operation,
+                image=image,
+                detail_or_question=detail_or_question,
+                language=language,
+            )
+        return build_request_fingerprint(
+            operation=operation,
+            image=image,
+            detail_or_question=detail_or_question,
+            language=language,
+        )
+
     async def describe_scene(
         self,
         image: ValidatedImage,
@@ -92,7 +117,7 @@ class VisionAIService:
         language: str,
     ) -> DescribeResponse:
         """Generate a scene description via the configured Vision AI provider."""
-        fingerprint = build_request_fingerprint(
+        fingerprint = await self._compute_fingerprint(
             operation="describe",
             image=image,
             detail_or_question=detail_level.value,
@@ -108,6 +133,11 @@ class VisionAIService:
             ),
         )
         elapsed_ms = int((time.perf_counter() - started) * 1000)
+        logger.info(
+            "AI describe completed image_bytes=%d processing_time_ms=%d",
+            image.size_bytes,
+            elapsed_ms,
+        )
         return DescribeResponse(
             description=text,
             processing_time_ms=elapsed_ms,
@@ -121,7 +151,7 @@ class VisionAIService:
         language: str,
     ) -> AskResponse:
         """Answer an image-based question via the configured Vision AI provider."""
-        fingerprint = build_request_fingerprint(
+        fingerprint = await self._compute_fingerprint(
             operation="ask",
             image=image,
             detail_or_question=question,
@@ -137,6 +167,11 @@ class VisionAIService:
             ),
         )
         elapsed_ms = int((time.perf_counter() - started) * 1000)
+        logger.info(
+            "AI ask completed image_bytes=%d processing_time_ms=%d",
+            image.size_bytes,
+            elapsed_ms,
+        )
         return AskResponse(
             answer=text,
             processing_time_ms=elapsed_ms,

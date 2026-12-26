@@ -360,3 +360,89 @@ def test_default_ai_request_timeout_and_http_client_timeout_propagation() -> Non
         assert short_timeout.read == 5.0
         assert short_timeout.write == 5.0
         assert short_timeout.pool == 5.0
+
+
+def test_gemini_large_payload_uses_compact_offloaded_json_and_logs_stage_timings(
+    caplog,
+) -> None:
+    import base64
+    import json
+    import struct
+
+    header = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    sof0 = b"\xff\xc0\x00\x0b\x08\x00\x10\x00\x10\x01\x01\x11\x00"
+    sos = b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00"
+    eoi = b"\xff\xd9"
+    # Build > 1 MB valid JPEG so GeminiVisionAIProvider exercises offloaded JSON encoding.
+    comment = b"\xff\xfe" + struct.pack(">H", 65002) + (b"B" * 65000)
+    large_jpeg = header + sof0 + (comment * 17) + sos + b"\x00" + eoi
+    assert len(large_jpeg) > 1024 * 1024
+
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["raw_len"] = len(request.content)
+        seen["payload"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {"parts": [{"text": "Open hallway ahead."}]},
+                        "finishReason": "STOP",
+                    }
+                ]
+            },
+        )
+
+    app, _ = _build_app_with_mock_transport(handler)
+    with caplog.at_level(logging.INFO):
+        with TestClient(app) as client:
+            _attach_mock_transport(client, handler)
+            res = client.post(
+                "/api/v1/ai/describe",
+                files={"image": ("large.jpg", large_jpeg, "image/jpeg")},
+                data={"detail_level": " concise ", "language": "en"},
+            )
+
+    assert res.status_code == 200
+    assert res.json()["description"] == "Open hallway ahead."
+    payload = seen["payload"]
+    assert isinstance(payload, dict)
+    inline = payload["contents"][0]["parts"][0]["inlineData"]
+    assert inline["mimeType"] == "image/jpeg"
+    assert base64.b64decode(inline["data"]) == large_jpeg
+
+    messages = "\n".join(r.getMessage() for r in caplog.records)
+    assert "encode_ms=" in messages
+    assert "upstream_ms=" in messages
+    assert _DUMMY_API_KEY not in messages
+
+
+def test_gemini_rejects_non_finite_temperature_json() -> None:
+    import asyncio
+
+    import pytest
+
+    from app.services.image_validation import ValidatedImage
+
+    async_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200))
+    )
+    try:
+        for bad_temp in (float("nan"), float("inf")):
+            provider = GeminiVisionAIProvider(
+                http_client=async_client,
+                api_key=SecretStr(_DUMMY_API_KEY),
+                temperature=bad_temp,
+            )
+            image = ValidatedImage(
+                content=_make_valid_jpeg(),
+                content_type="image/jpeg",
+                size_bytes=len(_make_valid_jpeg()),
+                filename="scene.jpg",
+            )
+            with pytest.raises(ValueError):
+                provider._encode_payload_bytes(image=image, prompt="Describe scene.")
+    finally:
+        asyncio.run(async_client.aclose())

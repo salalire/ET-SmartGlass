@@ -1,8 +1,10 @@
 """AI Vision endpoints for scene description and image-based question answering."""
 
 import re
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from pydantic import BeforeValidator
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import (
@@ -31,6 +33,20 @@ def get_image_validator(settings: Settings = Depends(get_settings)) -> ImageVali
         max_size_bytes=settings.max_image_size_bytes,
         chunk_size_bytes=settings.image_read_chunk_size_bytes,
     )
+
+
+def _normalize_detail_level(value: object) -> object:
+    """Normalize string detail_level inputs before Pydantic Enum validation."""
+    if isinstance(value, str):
+        return value.strip().lower()
+    return value
+
+
+NormalizedDetailLevel = Annotated[
+    DetailLevel,
+    BeforeValidator(_normalize_detail_level),
+    Form(description="Desired description detail level ('concise' or 'detailed')."),
+]
 
 
 def _validate_language(raw_language: str) -> str:
@@ -72,10 +88,7 @@ def _validate_question(raw_question: str, *, max_length: int) -> str:
 )
 async def describe_scene(
     image: UploadFile = File(..., description="Captured image (JPEG, PNG, or WebP)."),
-    detail_level: DetailLevel = Form(
-        DetailLevel.CONCISE,
-        description="Desired description detail level ('concise' or 'detailed').",
-    ),
+    detail_level: NormalizedDetailLevel = DetailLevel.CONCISE,
     language: str = Form("en", description="Preferred response language code."),
     validator: ImageValidator = Depends(get_image_validator),
     ai_service: VisionAIService = Depends(get_ai_service),

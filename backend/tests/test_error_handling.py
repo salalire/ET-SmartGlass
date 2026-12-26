@@ -134,3 +134,12 @@ def test_openapi_schema_includes_describe_ask_and_error_responses() -> None:
     assert "DescribeResponse" in schemas
     assert "AskResponse" in schemas
     assert "ErrorResponse" in schemas
+    assert schemas["DetailLevel"]["enum"] == ["concise", "detailed"]
+
+    describe_body_ref = schema["paths"]["/api/v1/ai/describe"]["post"]["requestBody"][
+        "content"
+    ]["multipart/form-data"]["schema"]["$ref"]
+    describe_body_name = describe_body_ref.rsplit("/", 1)[-1]
+    detail_prop = schemas[describe_body_name]["properties"]["detail_level"]
+    assert detail_prop["$ref"] == "#/components/schemas/DetailLevel"
+    assert detail_prop["default"] == "concise"

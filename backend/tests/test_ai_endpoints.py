@@ -435,3 +435,64 @@ def test_ask_image_validation_and_provider_unavailable() -> None:
     )
     assert unavailable_res.status_code == 503
     assert unavailable_res.json()["error"]["code"] == "AI_PROVIDER_UNAVAILABLE"
+
+
+def test_describe_normalizes_detail_level_whitespace_and_case() -> None:
+    provider = RecordingMockAIProvider()
+    client = _build_client(provider=provider)
+
+    trimmed = client.post(
+        "/api/v1/ai/describe",
+        files={"image": ("scene.jpg", _make_valid_jpeg(), "image/jpeg")},
+        data={"detail_level": " concise "},
+    )
+    assert trimmed.status_code == 200
+    assert provider.last_describe["detail_level"] == DetailLevel.CONCISE
+
+    upper = client.post(
+        "/api/v1/ai/describe",
+        files={"image": ("scene.jpg", _make_valid_jpeg(), "image/jpeg")},
+        data={"detail_level": " DETAILED\t"},
+    )
+    assert upper.status_code == 200
+    assert provider.last_describe["detail_level"] == DetailLevel.DETAILED
+
+    blank = client.post(
+        "/api/v1/ai/describe",
+        files={"image": ("scene.jpg", _make_valid_jpeg(), "image/jpeg")},
+        data={"detail_level": "   "},
+    )
+    assert blank.status_code == 400
+    assert blank.json()["error"]["code"] == "INVALID_REQUEST"
+    assert blank.json()["error"]["details"] == {
+        "field": "detail_level",
+        "reason": "Input should be 'concise' or 'detailed'",
+    }
+
+
+def test_describe_large_image_uses_offloaded_validation() -> None:
+    import struct
+    import zlib
+
+    # Build > 1 MB valid PNG so ImageValidator takes the asyncio.to_thread CRC32 path.
+    sig = b"\x89PNG\r\n\x1a\n"
+
+    def png_chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    ihdr = png_chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0))
+    idat = png_chunk(b"IDAT", b"\x00" * (1100 * 1024))
+    iend = png_chunk(b"IEND", b"")
+    large_png = sig + ihdr + idat + iend
+    assert len(large_png) > 1024 * 1024
+
+    provider = RecordingMockAIProvider()
+    client = _build_client(provider=provider)
+    res = client.post(
+        "/api/v1/ai/describe",
+        files={"image": ("large.png", large_png, "image/png")},
+        data={"detail_level": "concise"},
+    )
+    assert res.status_code == 200
+    assert provider.last_describe["size"] == len(large_png)

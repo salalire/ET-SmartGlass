@@ -465,3 +465,109 @@ def test_concurrency_semaphore_rejects_excess_burst_without_exhausting_quota() -
         assert busy_res.headers["Retry-After"] == "2"
 
     asyncio.run(_run())
+
+
+def test_spoofed_content_length_stream_exceeding_limit_returns_413() -> None:
+    """Streaming receive guard must still abort with 413 if Content-Length is spoofed."""
+    app = create_app(
+        Settings(
+            _env_file=None,
+            max_image_size_bytes=100,
+            multipart_overhead_bytes=50,
+        )
+    )
+
+    async def _run() -> None:
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/v1/ai/describe",
+            "raw_path": b"/api/v1/ai/describe",
+            "query_string": b"",
+            "headers": [
+                (b"content-type", b"multipart/form-data; boundary=----b"),
+                (b"content-length", b"80"),
+                (b"x-request-id", b"guard-spoof-1"),
+            ],
+        }
+        chunks = [
+            {
+                "type": "http.request",
+                "body": b"------b\r\nContent-Disposition: form-data; name=\"image\"; filename=\"a.jpg\"\r\n\r\n" + (b"a" * 20),
+                "more_body": True,
+            },
+            {"type": "http.request", "body": b"b" * 100, "more_body": False},
+        ]
+        sent: list[dict] = []
+
+        async def receive() -> dict:
+            if chunks:
+                return chunks.pop(0)
+            return {"type": "http.disconnect"}
+
+        async def send(msg: dict) -> None:
+            sent.append(msg)
+
+        await app(scope, receive, send)
+
+        start_msg = next(m for m in sent if m["type"] == "http.response.start")
+        assert start_msg["status"] == 413
+        body_bytes = b"".join(m["body"] for m in sent if m["type"] == "http.response.body")
+        payload = json.loads(body_bytes.decode("utf-8"))
+        assert payload["error"]["code"] == "IMAGE_TOO_LARGE"
+        assert payload["request_id"] == "guard-spoof-1"
+
+    asyncio.run(_run())
+
+
+def test_concurrent_large_uploads_and_health_responsiveness() -> None:
+    """Concurrent >1 MB uploads must complete cleanly while /health stays responsive."""
+    import struct
+
+    header = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    sof0 = b"\xff\xc0\x00\x0b\x08\x00\x10\x00\x10\x01\x01\x11\x00"
+    sos = b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00"
+    eoi = b"\xff\xd9"
+    comment = b"\xff\xfe" + struct.pack(">H", 65002) + (b"Z" * 65000)
+    large_jpeg = header + sof0 + (comment * 20) + sos + b"\x00" + eoi
+
+    async def _run() -> None:
+        app = create_app(
+            Settings(
+                _env_file=None,
+                ai_rate_limit_enabled=True,
+                ai_rate_limit_per_minute=10,
+                ai_rate_limit_per_day=20,
+                ai_max_concurrent_requests=2,
+                ai_duplicate_window_seconds=0.0,
+            )
+        )
+        app.dependency_overrides[get_ai_provider] = lambda: EchoMockProvider(
+            delay_seconds=0.03
+        )
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as async_client:
+            upload_tasks = [
+                async_client.post(
+                    "/api/v1/ai/describe",
+                    files={"image": (f"img-{i}.jpg", large_jpeg, "image/jpeg")},
+                    data={"detail_level": "concise", "language": "en"},
+                )
+                for i in range(2)
+            ]
+            health_tasks = [async_client.get("/api/v1/health") for _ in range(5)]
+            results = await asyncio.gather(*upload_tasks, *health_tasks)
+
+        for upload_res in results[:2]:
+            assert upload_res.status_code == 200
+        for health_res in results[2:]:
+            assert health_res.status_code == 200
+            assert health_res.json()["status"] == "healthy"
+
+    asyncio.run(_run())
